@@ -1,6 +1,9 @@
-//! Logs each display mode the app sets, with its result (ticket 306): a
-//! failure alone does not show whether the app changed the rate before a
-//! black screen.
+//! Logs each display mode Windows is asked for, with its result (ticket
+//! 306): a failure alone does not show whether the app changed the rate
+//! before a black screen. Which path asked is not said; the lines around
+//! it (a wake, a click) tell it. A set refused before Windows is asked
+//! (a rate not offered, no panel) is not logged here, and a failed set
+//! also gets its caller's own line.
 
 use std::io;
 
