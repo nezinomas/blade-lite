@@ -8,6 +8,7 @@ mod autostart_item;
 mod background_gpu;
 pub mod icon;
 mod key_reader;
+mod logged_displays;
 mod placement;
 mod report;
 mod session_end;
@@ -32,6 +33,7 @@ pub use key_reader::{
     KEY_REOPEN_PAUSE, KeyEvent, KeyReaderLoop, KeyReportOpener, KeyReportSource, OpenedKeyReports,
     ReaderEnd, UNHEARD_SPELLS_BEFORE_ALL, WindowsFnKeys, step_on_presses,
 };
+pub use logged_displays::{LoggedDisplays, mode_set_line};
 pub use placement::{Rect, centre_inside, flyout_position, popup_position};
 pub use report::{
     Reporter, SaidLately, ShownErrors, open_log, open_quiet_log, report, report_panics,

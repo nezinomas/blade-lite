@@ -20,8 +20,8 @@ use blade_core::{
     ApplyError, Controller, PollSchedule, Query, RESUME_PAUSE, Readings, ReadingsSampler,
 };
 use blade_lite::{
-    App, AppError, BackgroundGpu, LoopSteps, Rect, SaidLately, ShownErrors, TimedSensors,
-    TouchpadSources, report, took_effect,
+    App, AppError, BackgroundGpu, LoggedDisplays, LoopSteps, Rect, SaidLately, ShownErrors,
+    TimedSensors, TouchpadSources, report, took_effect,
 };
 use platform::{
     DisplayApi, FileDialog, KeyInjector, MicWatch, PowerEvent, Programs, Registry, Sensors,
@@ -175,7 +175,7 @@ pub struct Laptop;
 
 impl Parts for Laptop {
     type Controller = Device<LaptopTransport, SystemClock>;
-    type Displays = WindowsDisplays;
+    type Displays = LoggedDisplays<WindowsDisplays>;
     type Registry = WindowsRegistry;
     type Keys = WindowsKeys;
     type Programs = WindowsPrograms;
