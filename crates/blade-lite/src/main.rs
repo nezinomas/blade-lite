@@ -41,8 +41,9 @@ use blade_core::{
     razer_warning, start_instance,
 };
 use blade_lite::{
-    App, Machine, PollTime, SlowPolls, accent_colour, config_or_defaults, end_on_loop, icon,
-    open_log, poll_late, report, report_panics, report_usb_suspend, try_times, try_until_it_works,
+    App, LoggedDisplays, Machine, PollTime, SlowPolls, accent_colour, config_or_defaults,
+    end_on_loop, icon, open_log, poll_late, report, report_panics, report_usb_suspend, try_times,
+    try_until_it_works,
 };
 use platform::{
     SessionEndWatch, WindowsDisplays, WindowsInstance, WindowsKeys, WindowsPrograms,
@@ -828,9 +829,9 @@ fn run(in_tray: bool) -> Result<(), Box<dyn std::error::Error>> {
             ),
             SystemClock,
         ),
-        displays: WindowsDisplays {
+        displays: LoggedDisplays(WindowsDisplays {
             panels: BLADE_18.panels,
-        },
+        }),
         registry: WindowsRegistry,
         keys: WindowsKeys,
     };
