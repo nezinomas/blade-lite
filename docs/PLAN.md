@@ -9,8 +9,8 @@ How a stage is built, reviewed and merged: the `stage` skill and the hardware sa
 Every stage is reviewed before merge by subagents (`.claude/agents/`): both the `informed-reviewer` and the `fresh-reviewer` when it can change what is sent to the laptop, the `informed-reviewer` alone when it can't ("Review tiers" in `CLAUDE.md`).
 Checks only a person can do on the laptop wait in "Still to check on the laptop" below until the user confirms them.
 
-## Status: daily use on 0.3.1
-Since 2026-11-19 the app has all its features and the user runs it installed every day (0.3.0, then 0.3.1 from 2026-11-20 10:25Z). No new stage is planned; work starts only when an item below or a new issue needs it.
+## Status: daily use on 0.5.0
+Since 2026-11-19 the app has all its features and the user runs it installed every day (0.3.0, then 0.3.1 from 2026-11-20 10:25Z, 0.5.0 from 2026-12-04 20:48Z). No new stage is planned; work starts only when an item below or a new issue needs it.
 - Watch items. Each waits for its event; nothing to do until it comes:
   - Ticket 302: a Start-menu sleep on battery that drains the battery (tell Claude the time).
   - Check 41: a log line `so the sleep goes on` or `counts as a wake` (Claude finds it in a log read).
