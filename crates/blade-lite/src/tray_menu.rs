@@ -84,7 +84,7 @@ pub fn on_tray(action: TrayAction) {
         }
         TrayAction::MenuOpening => {
             // Ticket 308: to tell whether the open menu holds the loop.
-            report("the tray menu opens");
+            report("the tray menu is opening");
             MENU_OPENED.with(|opened| opened.set(Some(Instant::now())));
             if let Some(tray) = TRAY.with(|cell| cell.borrow().clone()) {
                 tray.show_autostart(&autostart_shown());
