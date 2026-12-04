@@ -18,18 +18,31 @@ thread_local! {
     static MENU_OPENED: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
-/// The log line of the first poll after a tray menu open, at `now`. The
-/// menu blocks in Windows' menu loop with no close event, so a time near
-/// a held loop's untimed ms shows the menu held it (ticket 308).
-fn poll_after_menu_line(opened: Instant, now: Instant) -> String {
-    let ms = now.saturating_duration_since(opened).as_millis();
-    format!("the first poll after the tray menu opened ran {ms} ms after it")
+/// Notes a tray menu open at `now`, for the next poll's line (ticket 308).
+fn menu_opened_at(now: Instant) {
+    MENU_OPENED.with(|opened| opened.set(Some(now)));
 }
 
-/// Logs, once, how long after the last tray menu open this poll ran.
+/// The line of the first poll after a tray menu open, at `now`, once per
+/// open (a later open before the poll wins). tray-icon shows the menu
+/// with `TrackPopupMenu`, which waits in Windows' menu loop, and says
+/// nothing at its close. The poll timer kept running in that loop
+/// (`docs/NOTES.md`, laptop check 24), so a time well past the 1 s poll
+/// shows the menu held this poll; a short one does not clear the menu
+/// for a later hold, as it may still be open. A sleep in between also
+/// makes the time long.
+fn take_poll_after_menu_line(now: Instant) -> Option<String> {
+    let opened = MENU_OPENED.with(Cell::take)?;
+    let ms = now.saturating_duration_since(opened).as_millis();
+    Some(format!(
+        "the first poll after the tray menu opened ran {ms} ms after it"
+    ))
+}
+
+/// Logs the line of the first poll after a tray menu open (ticket 308).
 pub fn log_poll_after_menu() {
-    if let Some(opened) = MENU_OPENED.with(Cell::take) {
-        report(&poll_after_menu_line(opened, Instant::now()));
+    if let Some(line) = take_poll_after_menu_line(Instant::now()) {
+        report(&line);
     }
 }
 
@@ -85,7 +98,7 @@ pub fn on_tray(action: TrayAction) {
         TrayAction::MenuOpening => {
             // Ticket 308: to tell whether the open menu holds the loop.
             report("the tray menu is opening");
-            MENU_OPENED.with(|opened| opened.set(Some(Instant::now())));
+            menu_opened_at(Instant::now());
             if let Some(tray) = TRAY.with(|cell| cell.borrow().clone()) {
                 tray.show_autostart(&autostart_shown());
             }
@@ -112,17 +125,39 @@ pub fn on_tray(action: TrayAction) {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use super::poll_after_menu_line;
+    use super::{menu_opened_at, take_poll_after_menu_line};
 
     #[test]
-    fn the_first_poll_after_a_menu_open_says_how_long_after_it_ran() {
-        let opened = Instant::now();
+    fn with_no_menu_open_a_poll_logs_nothing() {
+        assert_eq!(take_poll_after_menu_line(Instant::now()), None);
+    }
 
-        let line = poll_after_menu_line(opened, opened + Duration::from_millis(9046));
+    #[test]
+    fn the_first_poll_after_a_menu_open_says_how_long_after_it_ran_once() {
+        let opened = Instant::now();
+        menu_opened_at(opened);
+
+        let first = take_poll_after_menu_line(opened + Duration::from_millis(9046));
+        let second = take_poll_after_menu_line(opened + Duration::from_secs(10));
 
         assert_eq!(
-            line,
-            "the first poll after the tray menu opened ran 9046 ms after it"
+            first.as_deref(),
+            Some("the first poll after the tray menu opened ran 9046 ms after it")
+        );
+        assert_eq!(second, None);
+    }
+
+    #[test]
+    fn a_later_open_before_the_poll_wins() {
+        let first = Instant::now();
+        menu_opened_at(first);
+        menu_opened_at(first + Duration::from_millis(700));
+
+        let line = take_poll_after_menu_line(first + Duration::from_millis(1000));
+
+        assert_eq!(
+            line.as_deref(),
+            Some("the first poll after the tray menu opened ran 300 ms after it")
         );
     }
 }
