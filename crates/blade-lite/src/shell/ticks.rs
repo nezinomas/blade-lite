@@ -303,7 +303,7 @@ impl<P: Parts> Shell<P> {
 
     /// Sends the preset that runs again if its last send failed, or Razer
     /// software came or went (ticket 288), so the laptop does not keep
-    /// running another one (such as Performance on battery) until the next
+    /// running another one (such as Custom on battery) until the next
     /// power event. Not while a resume waits, nor while Razer's software
     /// runs unless the battery presets run (ticket 258) or a manual fan the
     /// window does not show may run (ticket 288), nor in the tick of a
@@ -362,7 +362,7 @@ impl<P: Parts> Shell<P> {
     /// Sends the preset that runs if a weak charge came or went, such as a
     /// USB-C monitor plugged in while the Razer charger is pulled (Windows
     /// sees no power change then). While Razer's software runs, only a
-    /// weak charge that comes, so Performance or Custom can't stay on a
+    /// weak charge that comes, so Custom can't stay on a
     /// weak charger (ticket 258, user pick A): the full charger back sends
     /// nothing then. Not while a resume waits or a Razer updater runs.
     /// Returns whether it acted.

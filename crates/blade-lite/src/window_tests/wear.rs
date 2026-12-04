@@ -8,11 +8,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use blade_core::{Config, Lighting, Preset};
 use platform::PowerEvent;
-use razer_proto::{BLADE_18, Brightness, Command, Rgb};
+use razer_proto::{BLADE_18, Brightness, Command, ModelProfile, Rgb};
 use ui::PerformanceCommand;
 
-use super::{FAKE_ON_BATTERY, FAKE_SCREEN_ON, Fixture, fixture};
-use crate::fakes::FakeCharger;
+use super::{FAKE_ON_BATTERY, FAKE_SCREEN_ON, Fixture, fixture_on};
+use crate::fakes::{FakeCharger, STEP_DOWN};
 use crate::rules::VARIABLE_STORAGE;
 
 /// The set commands that carry a storage byte (`soak.rs` counts the same).
@@ -40,18 +40,26 @@ fn counts(f: &Fixture) -> (usize, usize) {
 
 /// With the lighting saved, as the user has it: the app then paints keys.
 fn lit(config: Config) -> Fixture {
-    let f = fixture(Config {
-        lighting: Some(Lighting {
-            brightness: 100,
-            colour: Rgb {
-                red: 0,
-                green: 255,
-                blue: 0,
-            },
-            vapor_light: true,
-        }),
-        ..config
-    });
+    lit_on(&BLADE_18, config)
+}
+
+/// [`lit`] on `model`.
+fn lit_on(model: &'static ModelProfile, config: Config) -> Fixture {
+    let f = fixture_on(
+        model,
+        Config {
+            lighting: Some(Lighting {
+                brightness: 100,
+                colour: Rgb {
+                    red: 0,
+                    green: 255,
+                    blue: 0,
+                },
+                vapor_light: true,
+            }),
+            ..config
+        },
+    );
     f.shell
         .app()
         .machine_mut()
@@ -109,11 +117,15 @@ fn modes(f: &Fixture) -> usize {
     sent(f).iter().filter(|c| c.id == 0x0D02).count()
 }
 
+/// Performance saved on [`STEP_DOWN`], where it does not run on battery.
 fn performance() -> Fixture {
-    lit(Config {
-        preset: Preset::Performance,
-        ..Config::default()
-    })
+    lit_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    )
 }
 
 /// Performance saved: Balanced at the pull (4 zones), the lighting once

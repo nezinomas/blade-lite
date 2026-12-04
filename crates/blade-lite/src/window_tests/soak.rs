@@ -22,6 +22,7 @@ use super::{
 use crate::fakes::{FakeCharger, FakeController};
 use crate::rules::{
     SET_BOOST, SET_FAN, SET_PRESET, VARIABLE_STORAGE, Zones, assert_battery_safe, assert_in_range,
+    runs_on_battery,
 };
 use crate::shell::Reopened;
 
@@ -368,7 +369,8 @@ impl Soak {
         self.full_reads = None;
     }
 
-    /// No Performance or Custom mode write within [`CHARGER_STEADY`] of the
+    /// No mode write of a preset the battery does not run (Custom) within
+    /// [`CHARGER_STEADY`] of the
     /// full charger coming back from the battery presets (ticket 263): an
     /// `OnAc` with the Razer charger in, from that step on; or a weak
     /// charge gone, from the second step with a charger read that worked
@@ -417,10 +419,9 @@ impl Soak {
             return;
         }
         // Custom with the fans on auto and the lowest boosts, whole, then
-        // Silent or Balanced at once (unless the run may have been cut), is
+        // a battery preset at once (unless the run may have been cut), is
         // the two-step end of a manual fan (ticket 298), safe on battery
         // too: not a full power preset.
-        let bytes = BLADE_18.mode_bytes;
         let step = razer_proto::Custom {
             cpu: razer_proto::CpuBoost::new(0, &BLADE_18).unwrap(),
             gpu: razer_proto::GpuBoost::new(0, &BLADE_18).unwrap(),
@@ -433,8 +434,7 @@ impl Soak {
             (may_cut && step.starts_with(rest))
                 || rest.starts_with(&step)
                     && rest.get(step.len()).map_or(may_cut, |next| {
-                        next.id == SET_PRESET
-                            && [bytes.silent, bytes.balanced].contains(&next.args[2])
+                        next.id == SET_PRESET && runs_on_battery(next.args[2])
                     })
         };
         // The step's own later zone writes are part of it.
@@ -446,15 +446,14 @@ impl Soak {
         };
         assert!(
             !sent.iter().enumerate().any(|(at, c)| c.id == SET_PRESET
-                && (c.args[2] == bytes.performance
-                    || (c.args[2] == BLADE_18.custom.mode && !two_step_at(at) && !step_zones(at)))),
-            "Performance or Custom within the charger's wait ({how:?}): {sent:?}"
+                && (c.args[2] == BLADE_18.custom.mode && !two_step_at(at) && !step_zones(at))),
+            "Custom within the charger's wait ({how:?}): {sent:?}"
         );
     }
 
     fn arm(&mut self, how: Back) {
         let saved = self.f.shell.app().config().preset;
-        let full_saved = matches!(saved, Preset::Performance | Preset::Custom);
+        let full_saved = !saved.offered_on_battery(&BLADE_18);
         self.charger_back = Some((self.now, how, full_saved));
     }
 
@@ -563,7 +562,7 @@ fn settle(soak: &mut Soak) {
     assert_eq!(soak.f.shell.kept().pauses, 0);
 }
 
-fn soak(preset: Preset, seed: u64) {
+fn soak(preset: Preset, seed: u64) -> Seen {
     let mut soak = Soak::new(manual_fan(preset), seed);
     for _ in 0..20_000 {
         soak.random_step();
@@ -581,8 +580,7 @@ fn soak(preset: Preset, seed: u64) {
         met.gpu_fails,
     ];
     assert!(each.iter().all(|&count| count >= 5), "{met:?}");
-    // Rarer: a charger back with Performance or Custom saved.
-    assert!(met.ac_waits >= 1 && met.poll_waits >= 1, "{met:?}");
+    soak.seen
 }
 
 #[test]
@@ -592,7 +590,13 @@ fn a_long_run_from_a_manual_custom_keeps_the_rules_and_its_lists_small() {
 
 #[test]
 fn a_long_run_from_performance_keeps_the_rules_and_its_lists_small() {
-    soak(Preset::Performance, 0x2545_F491_4F6C_DD1D);
+    let met = soak(Preset::Performance, 0x2545_F491_4F6C_DD1D);
+
+    // Rarer: a charger back with Custom saved (since ticket 307 the only
+    // preset the battery does not run). This seed meets them; the Custom
+    // run's does not, nor 39 others tried, as a pick on battery now keeps
+    // Performance.
+    assert!(met.ac_waits >= 1 && met.poll_waits >= 1, "{met:?}");
 }
 
 /// A usual day, in the tray: the controller is read every 10 s, a few

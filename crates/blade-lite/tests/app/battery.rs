@@ -7,7 +7,8 @@ use ui::{DisplayCommand, PerformanceCommand};
 
 use crate::{
     LIMIT_OFF, LIMIT_ON, SET_CHARGE_LIMIT, WHITE, app, app_with, auto_fans_then, charge_limit,
-    charge_limit_on, charger_steady, panel_hz, performance_app, sent,
+    charge_limit_on, charger_steady, panel_hz, performance_app, sent, step_down_performance_app,
+    step_down_with,
 };
 
 /// Sets a fan's target speed.
@@ -21,7 +22,7 @@ const CUSTOM_MODE: u8 = BLADE_18.custom.mode;
 
 #[test]
 fn on_battery_performance_runs_as_balanced_and_comes_back_on_ac() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
 
     app.on_power(PowerEvent::OnBattery).unwrap();
     assert_eq!(sent(&app), PerfMode::Balanced.commands(&BLADE_18).unwrap());
@@ -45,11 +46,35 @@ fn a_power_event_that_keeps_the_running_preset_sends_nothing() {
 }
 
 #[test]
-fn performance_is_refused_on_battery() {
+fn performance_runs_on_battery() {
     let (mut app, _dir, path) = app();
     app.on_power(PowerEvent::OnBattery).unwrap();
 
-    let result = app.on_performance(PerformanceCommand::SetPreset(Preset::Performance));
+    app.on_performance(PerformanceCommand::SetPreset(Preset::Performance))
+        .unwrap();
+
+    assert_eq!(
+        sent(&app),
+        PerfMode::Performance.commands(&BLADE_18).unwrap()
+    );
+    assert!(path.exists());
+}
+
+#[test]
+fn on_battery_a_running_performance_stays() {
+    let (mut app, _dir, _) = performance_app();
+
+    app.on_power(PowerEvent::OnBattery).unwrap();
+
+    assert_eq!(sent(&app), []);
+}
+
+#[test]
+fn custom_is_refused_on_battery() {
+    let (mut app, _dir, path) = app();
+    app.on_power(PowerEvent::OnBattery).unwrap();
+
+    let result = app.on_performance(PerformanceCommand::SetPreset(Preset::Custom));
 
     assert!(result.is_err());
     assert_eq!(sent(&app), []);
@@ -58,7 +83,7 @@ fn performance_is_refused_on_battery() {
 
 #[test]
 fn a_resume_on_battery_applies_balanced_for_a_saved_performance() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.on_power(PowerEvent::OnBattery).unwrap();
     app.machine_mut().controller.inner.sent.clear();
 
@@ -159,7 +184,7 @@ fn a_charge_limit_switch_does_not_touch_the_preset() {
 
 #[test]
 fn the_running_preset_is_the_one_the_power_source_lets_run() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     assert_eq!(app.running_preset(), Preset::Performance);
 
     app.on_power(PowerEvent::OnBattery).unwrap();
@@ -210,7 +235,7 @@ fn the_power_event_after_a_start_on_battery_sends_nothing() {
 
 #[test]
 fn an_ac_event_after_a_start_taken_as_battery_sends_the_saved_preset_once() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.take_on_battery(Some(true));
     app.start().unwrap();
     app.machine_mut().controller.inner.sent.clear();
@@ -227,7 +252,7 @@ fn an_ac_event_after_a_start_taken_as_battery_sends_the_saved_preset_once() {
 
 #[test]
 fn a_resume_taken_as_battery_sends_balanced_for_a_saved_performance() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.take_on_battery(Some(true));
 
     app.on_power(PowerEvent::Resumed).unwrap();
@@ -270,7 +295,7 @@ fn a_lighting_error_at_start_leaves_the_preset_sure() {
 
 #[test]
 fn a_power_event_sends_again_after_a_failed_start() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.take_on_battery(Some(true));
     app.machine_mut().controller.inner.fails = true;
     assert!(app.start().is_err());
@@ -288,7 +313,7 @@ fn a_power_event_sends_again_after_a_failed_start() {
 /// switch goes alone, with no step (ticket 298).
 #[test]
 fn after_a_whole_start_the_resend_of_a_cut_switch_has_no_step() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.take_on_battery(Some(false));
     app.start().unwrap();
     app.machine_mut().controller.inner.fails = true;
@@ -303,7 +328,7 @@ fn after_a_whole_start_the_resend_of_a_cut_switch_has_no_step() {
 
 #[test]
 fn a_power_event_sends_again_after_a_failed_switch() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.machine_mut().controller.inner.fails = true;
     assert!(app.on_power(PowerEvent::OnBattery).is_err());
     app.machine_mut().controller.inner.fails = false;
@@ -432,7 +457,7 @@ fn no_60_hz_behind_a_failed_switch() -> (crate::fakes::TestApp, tempfile::TempDi
 fn failed_switch_with(
     change: impl FnOnce(&mut Display),
 ) -> (crate::fakes::TestApp, tempfile::TempDir) {
-    let (mut app, dir, _) = app_with(Config {
+    let (mut app, dir, _) = step_down_with(Config {
         preset: Preset::Performance,
         sixty_hz_on_battery: true,
         ..Config::default()
@@ -585,7 +610,7 @@ fn a_resume_on_a_new_battery_sets_60_hz() {
 
 #[test]
 fn the_poll_sends_the_preset_again_after_a_failed_switch() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.machine_mut().controller.inner.fails = true;
     assert!(app.on_power(PowerEvent::OnBattery).is_err());
     app.machine_mut().controller.inner.fails = false;
@@ -599,7 +624,7 @@ fn the_poll_sends_the_preset_again_after_a_failed_switch() {
 
 #[test]
 fn the_poll_sends_nothing_once_the_preset_took() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.machine_mut().controller.inner.fails = true;
     assert!(app.on_power(PowerEvent::OnBattery).is_err());
     app.machine_mut().controller.inner.fails = false;
@@ -624,7 +649,7 @@ fn the_poll_sends_nothing_after_a_start_that_worked() {
 
 #[test]
 fn the_poll_tries_again_after_a_failed_resend() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.machine_mut().controller.inner.fails = true;
     assert!(app.on_power(PowerEvent::OnBattery).is_err());
 
@@ -674,7 +699,7 @@ fn a_custom_send_cut_before_the_fan_is_sent_whole_on_the_next_poll() {
 
 #[test]
 fn the_poll_sends_again_only_a_few_times() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.machine_mut().controller.inner.fails = true;
     assert!(app.on_power(PowerEvent::OnBattery).is_err());
     for _ in 0..blade_lite::RESEND_TRIES {
@@ -690,7 +715,7 @@ fn the_poll_sends_again_only_a_few_times() {
 
 #[test]
 fn a_new_failure_gives_the_poll_its_tries_again() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.machine_mut().controller.inner.fails = true;
     assert!(app.on_power(PowerEvent::OnBattery).is_err());
     for _ in 0..blade_lite::RESEND_TRIES {
@@ -720,7 +745,7 @@ fn the_poll_after_a_failed_preset_click_sends_the_old_preset() {
 
 #[test]
 fn a_resume_with_an_unknown_source_keeps_the_rate_on_ac() {
-    let (mut app, _dir, _) = app_with(Config {
+    let (mut app, _dir, _) = step_down_with(Config {
         preset: Preset::Performance,
         sixty_hz_on_battery: true,
         ..Config::default()
@@ -839,7 +864,7 @@ fn a_refused_value_keeps_a_resend_still_due() {
 #[test]
 fn a_start_with_a_bad_lighting_value_still_sends_the_preset_that_runs() {
     // Out of range, as a hand edit could leave it (ticket 261).
-    let (mut app, _dir, _) = app_with(Config {
+    let (mut app, _dir, _) = step_down_with(Config {
         preset: Preset::Performance,
         lighting: Some(Lighting {
             brightness: 200,
@@ -867,7 +892,7 @@ fn a_start_with_a_bad_lighting_value_still_sends_the_preset_that_runs() {
 
 #[test]
 fn a_wake_with_a_bad_lighting_value_still_sends_the_preset_that_runs() {
-    let (mut app, _dir, _) = app_with(Config {
+    let (mut app, _dir, _) = step_down_with(Config {
         preset: Preset::Performance,
         lighting: Some(Lighting {
             brightness: 200,

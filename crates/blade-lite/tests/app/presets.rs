@@ -6,7 +6,7 @@ use platform::PowerEvent;
 use razer_proto::{BLADE_18, Brightness, PerfMode};
 use ui::{KeyboardCommand, PerformanceCommand};
 
-use crate::{app, app_with, break_save, charger_steady, sent};
+use crate::{app, app_with, break_save, charger_steady, sent, step_down_app};
 
 #[test]
 fn start_applies_the_saved_settings() {
@@ -63,7 +63,7 @@ fn a_preset_sent_but_not_saved_is_kept_and_shown() {
 
 #[test]
 fn a_preset_not_saved_is_sent_again_at_resume_and_back_on_ac() {
-    let (mut app, _dir, path) = app();
+    let (mut app, _dir, path) = step_down_app();
     break_save(&path);
     let _ = app.on_performance(PerformanceCommand::SetPreset(Preset::Performance));
     app.machine_mut().controller.inner.sent.clear();

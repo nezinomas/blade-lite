@@ -29,7 +29,9 @@ use blade_core::{Config, Preset};
 use razer_proto::{BLADE_18, ChargeLimit, Command, NativeMode, Rgb, static_colour_touchpad_off};
 use tempfile::TempDir;
 
-use fakes::{SET_CHARGE_LIMIT, TestApp, app_on, brightness_commands, lighting_commands, logo};
+use fakes::{
+    SET_CHARGE_LIMIT, STEP_DOWN, TestApp, app_on, brightness_commands, lighting_commands, logo,
+};
 
 const FHD: NativeMode = BLADE_18.native_modes[1];
 const WHITE: Rgb = Rgb::new(0xFF, 0xFF, 0xFF);
@@ -93,6 +95,22 @@ fn red_lighting_commands(percent: u8, colour: Rgb) -> Vec<Command> {
 /// A folder in the file's place makes the save fail.
 fn break_save(path: &Path) {
     std::fs::create_dir(path).unwrap();
+}
+
+/// As [`app_with`], on [`STEP_DOWN`]: Performance steps down on battery.
+fn step_down_with(config: Config) -> (TestApp, TempDir, PathBuf) {
+    app_on(&STEP_DOWN, config)
+}
+
+fn step_down_app() -> (TestApp, TempDir, PathBuf) {
+    step_down_with(Config::default())
+}
+
+fn step_down_performance_app() -> (TestApp, TempDir, PathBuf) {
+    step_down_with(Config {
+        preset: Preset::Performance,
+        ..Config::default()
+    })
 }
 
 fn performance_app() -> (TestApp, TempDir, PathBuf) {

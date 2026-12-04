@@ -15,10 +15,10 @@ use slint::{ComponentHandle, LogicalPosition, Model};
 
 use super::{
     FAKE_MIC, FAKE_NUM_LOCK, FAKE_ON_BATTERY, FAKE_RELEASED, FAKE_SCREEN_ON, FAKE_SOURCE_UNKNOWN,
-    FAKE_TOUCHPAD_API, Fixture, assert_the_battery_quit_preset, click, control, fixture, log_path,
-    manual_fan_with_boosts, press_key, selected_preset,
+    FAKE_TOUCHPAD_API, Fixture, assert_the_battery_quit_preset, click, control, fixture,
+    fixture_on, log_path, manual_fan_with_boosts, press_key, selected_preset,
 };
-use crate::fakes::{FakeCharger, brightness_commands, lighting_commands, logo};
+use crate::fakes::{FakeCharger, STEP_DOWN, brightness_commands, lighting_commands, logo};
 
 const WHITE: Rgb = Rgb::new(0xFF, 0xFF, 0xFF);
 
@@ -1846,10 +1846,13 @@ fn a_touchpad_change_paints_the_key_outside_a_resume() {
 
 #[test]
 fn a_wake_on_battery_sends_balanced_for_a_saved_performance() {
-    let f = fixture(Config {
-        preset: Preset::Performance,
-        ..Config::default()
-    });
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    );
     let before = sent_count(&f);
     FAKE_ON_BATTERY.set(true);
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -3096,10 +3099,13 @@ fn charger_reads_since(f: &Fixture, before: usize) -> usize {
 
 #[test]
 fn a_weak_charge_seen_on_a_tick_runs_balanced_and_says_so() {
-    let f = fixture(Config {
-        preset: Preset::Performance,
-        ..Config::default()
-    });
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    );
     f.shell.app().machine_mut().controller.inner.charger = FakeCharger::UsbC;
     let sent = sent_count(&f);
 
@@ -3144,10 +3150,13 @@ fn the_start_sets_the_mode_watch_from_what_it_left() {
 
 #[test]
 fn the_full_charger_back_on_a_tick_runs_the_saved_preset_again() {
-    let f = fixture(Config {
-        preset: Preset::Performance,
-        ..Config::default()
-    });
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    );
     f.shell.app().machine_mut().controller.inner.charger = FakeCharger::UsbC;
     let start = Instant::now();
     tick_for(&f, start, Duration::from_secs(1), Duration::ZERO);
@@ -3202,7 +3211,7 @@ fn no_background_charger_read_while_a_razer_updater_runs() {
 
 #[test]
 fn a_weak_charge_with_balanced_saved_greys_out_performance_and_says_so() {
-    let f = fixture(Config::default());
+    let f = fixture_on(&STEP_DOWN, Config::default());
     f.shell.app().machine_mut().controller.inner.charger = FakeCharger::UsbC;
     let sent = sent_count(&f);
 
@@ -3221,12 +3230,15 @@ fn a_weak_charge_with_balanced_saved_greys_out_performance_and_says_so() {
     assert!(!performance.unwrap().enabled);
 }
 
-/// Performance saved, then a switch to battery that failed.
+/// Performance saved on [`STEP_DOWN`], then a switch to battery that failed.
 fn failed_switch_fixture() -> Fixture {
-    let f = fixture(Config {
-        preset: Preset::Performance,
-        ..Config::default()
-    });
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    );
     FAKE_ON_BATTERY.set(true);
     f.shell.app().machine_mut().controller.inner.fails = true;
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -3264,11 +3276,14 @@ fn a_failed_switch_to_battery_is_sent_again_on_the_poll_after_the_next() {
 
 #[test]
 fn a_lasting_60_hz_error_behind_a_failed_switch_shows_once_the_resend_works() {
-    let f = fixture(Config {
-        preset: Preset::Performance,
-        sixty_hz_on_battery: true,
-        ..Config::default()
-    });
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            sixty_hz_on_battery: true,
+            ..Config::default()
+        },
+    );
     f.shell
         .app()
         .machine_mut()
@@ -3326,10 +3341,13 @@ fn no_resend_while_a_wake_waits() {
 
 #[test]
 fn a_power_event_in_the_wake_pause_waits_for_the_resume() {
-    let f = fixture(Config {
-        preset: Preset::Performance,
-        ..Config::default()
-    });
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    );
     let (sender, receiver) = std::sync::mpsc::channel();
     sender.send(PowerEvent::Resumed).unwrap();
     FAKE_ON_BATTERY.set(true);
@@ -3355,10 +3373,13 @@ fn a_power_event_in_the_wake_pause_waits_for_the_resume() {
 
 #[test]
 fn with_no_power_events_a_tick_follows_the_power_source() {
-    let f = fixture(Config {
-        preset: Preset::Performance,
-        ..Config::default()
-    });
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    );
     // Windows refused the power events: the sender is gone.
     let (_, receiver) = std::sync::mpsc::channel();
     f.shell.listen_for_power(receiver);
@@ -3392,10 +3413,13 @@ fn with_power_events_a_tick_does_not_read_the_power_source() {
 
 #[test]
 fn a_switch_that_fails_in_a_tick_is_not_sent_again_in_that_tick() {
-    let f = fixture(Config {
-        preset: Preset::Performance,
-        ..Config::default()
-    });
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    );
     let (sender, receiver) = std::sync::mpsc::channel();
     f.shell.listen_for_power(receiver);
     FAKE_ON_BATTERY.set(true);
@@ -3438,10 +3462,13 @@ fn a_failed_switch_to_ac_is_not_sent_again_while_razer_software_runs() {
 
 #[test]
 fn the_full_charger_back_waits_while_razer_software_runs() {
-    let f = fixture(Config {
-        preset: Preset::Performance,
-        ..Config::default()
-    });
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    );
     FAKE_ON_BATTERY.set(true);
     let (sender, receiver) = std::sync::mpsc::channel();
     sender.send(PowerEvent::OnBattery).unwrap();
@@ -3633,10 +3660,13 @@ fn heat_read(f: &Fixture, start: (Instant, SystemTime), n: u32) {
 
 #[test]
 fn a_switch_that_fails_in_a_tick_waits_out_the_next_tick_too() {
-    let f = fixture(Config {
-        preset: Preset::Performance,
-        ..Config::default()
-    });
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    );
     let (sender, receiver) = std::sync::mpsc::channel();
     f.shell.listen_for_power(receiver);
     FAKE_ON_BATTERY.set(true);

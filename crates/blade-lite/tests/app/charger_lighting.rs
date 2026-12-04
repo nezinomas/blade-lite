@@ -11,7 +11,7 @@ use blade_core::{Config, Lighting, Preset};
 use platform::PowerEvent;
 use razer_proto::{BLADE_18, Brightness, Command, PerfMode, static_colour};
 
-use crate::{TestApp, WHITE, app, app_with, lighting_commands, sent};
+use crate::{TestApp, WHITE, app, app_with, lighting_commands, sent, step_down_with};
 
 fn lit_app() -> (TestApp, tempfile::TempDir, std::path::PathBuf) {
     app_with(Config {
@@ -183,7 +183,7 @@ fn a_forgotten_send_sends_nothing() {
 
 #[test]
 fn the_lighting_goes_after_the_battery_preset() {
-    let (mut app, _dir, _) = app_with(Config {
+    let (mut app, _dir, _) = step_down_with(Config {
         preset: Preset::Performance,
         lighting: Some(Lighting {
             brightness: 30,

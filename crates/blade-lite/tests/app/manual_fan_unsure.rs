@@ -14,7 +14,7 @@ use ui::PerformanceCommand;
 use tempfile::TempDir;
 
 use crate::fakes::TestApp;
-use crate::{app_with, auto_fans_then, sent};
+use crate::{app_with, auto_fans_then, sent, step_down_performance_app};
 
 /// The mode writes, which carry the manual flag.
 const SET_MODE: u16 = 0x0D02;
@@ -130,7 +130,7 @@ fn the_slow_resend_comes_once_a_minute_after_the_tries_run_out() {
 
 #[test]
 fn no_slow_resend_without_a_manual_fan_unshown() {
-    let (mut app, _dir, _) = crate::performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.start().unwrap();
     app.machine_mut().controller.inner.fails = true;
     assert!(app.on_power(PowerEvent::OnBattery).is_err());

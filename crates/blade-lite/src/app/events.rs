@@ -57,7 +57,7 @@ where
         {
             // A lighting value out of range, as a hand edit can leave
             // it, refuses the lighting and the logo, not the preset:
-            // else another one (such as Performance on battery) keeps
+            // else another one (such as Custom on battery) keeps
             // running (ticket 261). Its error is shown.
             Err(ApplyError::Brightness(error)) => (
                 apply_performance(&config, self.model, &mut self.machine.controller),
@@ -299,8 +299,8 @@ where
 
     /// Follows the power source, and applies everything again after a
     /// resume, with 60 Hz again on battery if Windows put the rate back.
-    /// On battery only Silent or Balanced runs; the saved preset comes
-    /// back on AC. The caller waits [`blade_core::RESUME_PAUSE`]
+    /// On battery only the model's battery presets run (all but Custom on
+    /// the Blade 18, ticket 307); the saved preset comes back on AC. The caller waits [`blade_core::RESUME_PAUSE`]
     /// before passing on a resume. A sleep sends the quit preset (see
     /// [`Self::quit_preset`]; ticket 169), as the controller stays powered
     /// on Modern Standby and would run a manual fan on in the sleep; the
@@ -651,7 +651,7 @@ where
 
     /// Sends the preset that runs again if the last start, preset change,
     /// power switch or resend failed, so the laptop does not keep running
-    /// a preset the app does not show (such as Performance on battery).
+    /// a preset the app does not show (such as Custom on battery).
     /// Called on the polls, [`RESEND_TRIES`](crate::RESEND_TRIES) times at
     /// most after each failed send. Returns whether it sent.
     ///

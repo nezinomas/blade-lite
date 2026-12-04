@@ -69,7 +69,7 @@ fn on_battery_the_key_steps_only_through_the_presets_offered_there() {
     let next = |preset| next_preset(preset, &BLADE_18, true);
 
     assert_eq!(next(Preset::Silent), Some(Preset::Balanced));
-    assert_eq!(next(Preset::Balanced), Some(Preset::Silent));
+    assert_eq!(next(Preset::Balanced), Some(Preset::Performance));
     assert_eq!(next(Preset::Performance), Some(Preset::Silent));
     assert_eq!(next(Preset::Custom), Some(Preset::Silent));
 }
@@ -88,6 +88,7 @@ fn a_model_with_no_presets_has_no_next_one() {
 fn a_model_with_only_performance_has_no_next_one_on_battery() {
     let performance_only = ModelProfile {
         presets: &[PerfMode::Performance],
+        battery_presets: &[PerfMode::Silent, PerfMode::Balanced],
         ..BLADE_18
     };
 
