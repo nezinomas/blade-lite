@@ -907,9 +907,9 @@ fn refuse_manual_fans(modes: &[Vec<u8>]) {
 }
 
 /// The mode writes that put back what the battery probe read before its
-/// send (Balanced, ticket 211; Performance, ticket 307): the replies as read when each zone holds one
-/// of the model's battery presets with fans auto, else Balanced with fans
-/// auto, as the app sends it on battery. So an unknown mode such as `06`,
+/// send (Balanced, ticket 211; Performance, ticket 307): the replies as
+/// read when each zone holds one of the model's battery presets with fans
+/// auto, else Balanced with fans auto, as the app sends it on battery. So an unknown mode such as `06`,
 /// a preset the app never runs on battery, and manual fans (whose targets
 /// the probe does not read) are never written back. The preset test puts
 /// back the same when it is off the full power charger (ticket 292).
@@ -1788,8 +1788,9 @@ fn load_test_asked() -> bool {
 
 /// Refuses to run, sending no write, unless the laptop is on AC and on the
 /// model's full power charger, as the app needs for Custom (Performance
-/// too before ticket 307; kept here as the stricter limit). Call it before the first write of such a test; each wait
-/// after it goes through [`rest_on_power`] (ticket 274).
+/// too before ticket 307; kept here as the stricter limit). Call it before
+/// the first write of such a test; each wait after it goes through
+/// [`rest_on_power`] (ticket 274).
 fn require_full_power<C: Clock>(device: &mut Device<HidTransport, C>) {
     if let Err(error) = on_full_power(device) {
         panic!("{error}: not run");

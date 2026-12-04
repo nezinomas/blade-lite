@@ -153,9 +153,9 @@ pub struct Machine<C, D, R, K> {
 pub(super) const NOT_UNDERSTOOD: &str = "charger reply not understood: the battery presets run";
 
 /// What powers the laptop. Only the battery presets run on the battery or
-/// a weak charger (all but Custom on the Blade 18 since ticket 307). The charger is read at start, after
-/// each resume and power event, before a click or key asks for a preset
-/// not offered on battery, and on the polls.
+/// a weak charger (all but Custom on the Blade 18 since ticket 307). The
+/// charger is read at start, after each resume and power event, before a
+/// click or key asks for a preset not offered on battery, and on the polls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Power {
     Charger,
@@ -976,13 +976,13 @@ where
         self.power != Power::Charger
     }
 
-    /// Whether a battery preset runs now in place of the saved one (on
-    /// battery or a weak charge), for the shell: that step down goes again
-    /// while Razer's software runs (ticket 258). A saved preset the battery
-    /// runs too, such as Performance since ticket 307, is no step down.
+    /// Whether a quiet battery preset (Silent or Balanced) runs now, on
+    /// battery or a weak charge, for the shell: it goes again while Razer's
+    /// software runs, so Custom can't stay there (ticket 258). Performance,
+    /// which runs there since ticket 307, does not.
     #[must_use]
-    pub fn steps_down(&self) -> bool {
-        self.battery_presets() && self.running_preset() != self.config.preset
+    pub fn quiet_battery_preset_runs(&self) -> bool {
+        self.battery_presets() && self.running_preset() != Preset::Performance
     }
 
     /// Whether the app takes the laptop to run on its battery now.

@@ -897,6 +897,7 @@ fn while_razer_software_runs_a_failed_performance_on_battery_is_not_sent_again()
     f.shell.app().machine_mut().controller.inner.fails = true;
     f.shell.act(|app| app.on_power(PowerEvent::Resumed));
     f.shell.app().machine_mut().controller.inner.fails = false;
+    assert!(f.shell.app().preset_failures() > 0);
     let before = f.shell.app().machine().controller.inner.sent.len();
 
     let start = std::time::Instant::now();
@@ -913,6 +914,43 @@ fn while_razer_software_runs_a_failed_performance_on_battery_is_not_sent_again()
         .cloned()
         .collect();
     assert_eq!(modes, []);
+}
+
+/// Silent saved, a Custom click whose send failed while Synapse runs on AC
+/// (the controller may run Custom), then a weak charge: Silent goes again,
+/// so Custom can't stay on the weak charge (ticket 258, kept by ticket 307).
+#[test]
+fn while_razer_software_runs_a_weak_charge_after_a_failed_custom_sends_silent_again() {
+    let f = fixture(Config {
+        preset: Preset::Silent,
+        ..Config::default()
+    });
+    f.shell.programs().set(&[SYNAPSE]);
+    look(&f);
+    f.shell.app().machine_mut().controller.inner.fails = true;
+    let clicked = f
+        .shell
+        .app()
+        .on_performance(ui::PerformanceCommand::SetPreset(Preset::Custom));
+    assert!(clicked.is_err());
+    f.shell.app().machine_mut().controller.inner.fails = false;
+    f.shell.app().machine_mut().controller.inner.charger = crate::fakes::FakeCharger::UsbC;
+    let before = f.shell.app().machine().controller.inner.sent.len();
+
+    let start = std::time::Instant::now();
+    for second in [0, 10, 20, 30] {
+        f.shell.tick_at(
+            start + Duration::from_secs(second),
+            std::time::SystemTime::now(),
+        );
+    }
+
+    let silent = PerfMode::Silent.commands(&BLADE_18).unwrap();
+    assert!(
+        sent_since(&f, before).starts_with(&silent),
+        "{:?}",
+        sent_since(&f, before)
+    );
 }
 
 #[test]
