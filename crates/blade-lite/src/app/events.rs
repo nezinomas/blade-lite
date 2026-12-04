@@ -301,8 +301,8 @@ where
     /// resume, with 60 Hz again on battery if Windows put the rate back.
     /// On battery only the model's battery presets run (all but Custom on
     /// the Blade 18, ticket 307); the saved preset comes back on AC. The
-    /// caller waits [`blade_core::RESUME_PAUSE`] before passing on a resume. A sleep sends the quit preset (see
-    /// [`Self::quit_preset`]; ticket 169), as the controller stays powered
+    /// caller waits [`blade_core::RESUME_PAUSE`] before passing on a resume.
+    /// A sleep sends the quit preset (see [`Self::quit_preset`]; ticket 169), as the controller stays powered
     /// on Modern Standby and would run a manual fan on in the sleep; the
     /// saved settings are kept, so the wake sends them again. The rate
     /// stays.

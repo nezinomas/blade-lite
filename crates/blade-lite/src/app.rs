@@ -976,13 +976,10 @@ where
         self.power != Power::Charger
     }
 
-    /// Whether a quiet battery preset (Silent or Balanced) runs now, on
-    /// battery or a weak charge, for the shell: it goes again while Razer's
-    /// software runs, so Custom can't stay there (ticket 258). Performance,
-    /// which runs there since ticket 307, does not.
+    /// Whether only the battery presets run now, for the shell (ticket 258).
     #[must_use]
-    pub fn quiet_battery_preset_runs(&self) -> bool {
-        self.battery_presets() && self.running_preset() != Preset::Performance
+    pub fn battery_presets_run(&self) -> bool {
+        self.battery_presets()
     }
 
     /// Whether the app takes the laptop to run on its battery now.

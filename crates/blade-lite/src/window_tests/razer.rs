@@ -881,48 +881,13 @@ fn while_razer_software_runs_a_failed_battery_preset_is_sent_again() {
     );
 }
 
-/// Performance runs on battery on the Blade 18 (ticket 307): it is no step
-/// down, so while Razer's software runs its failed send is not sent again,
-/// as on AC (ticket 258's exception is for the step down only).
-#[test]
-fn while_razer_software_runs_a_failed_performance_on_battery_is_not_sent_again() {
+/// `saved`, a Custom click whose send failed while Synapse runs on AC (the
+/// controller may run Custom), then a weak charge: `saved` goes again, so
+/// Custom can't stay on the weak charge (ticket 258). Performance too since
+/// ticket 307: it runs there, and its send ends a Custom as well.
+fn a_weak_charge_after_a_failed_custom_while_razer_runs_sends_again(saved: PerfMode) {
     let f = fixture(Config {
-        preset: Preset::Performance,
-        ..Config::default()
-    });
-    f.shell.programs().set(&[SYNAPSE]);
-    look(&f);
-    FAKE_ON_BATTERY.set(true);
-    super::sleep::power(&f, &[PowerEvent::OnBattery]);
-    f.shell.app().machine_mut().controller.inner.fails = true;
-    f.shell.act(|app| app.on_power(PowerEvent::Resumed));
-    f.shell.app().machine_mut().controller.inner.fails = false;
-    assert!(f.shell.app().preset_failures() > 0);
-    let before = f.shell.app().machine().controller.inner.sent.len();
-
-    let start = std::time::Instant::now();
-    for second in [0, 10, 20, 30] {
-        f.shell.tick_at(
-            start + Duration::from_secs(second),
-            std::time::SystemTime::now(),
-        );
-    }
-
-    let modes: Vec<_> = sent_since(&f, before)
-        .iter()
-        .filter(|c| c.id == 0x0D02)
-        .cloned()
-        .collect();
-    assert_eq!(modes, []);
-}
-
-/// Silent saved, a Custom click whose send failed while Synapse runs on AC
-/// (the controller may run Custom), then a weak charge: Silent goes again,
-/// so Custom can't stay on the weak charge (ticket 258, kept by ticket 307).
-#[test]
-fn while_razer_software_runs_a_weak_charge_after_a_failed_custom_sends_silent_again() {
-    let f = fixture(Config {
-        preset: Preset::Silent,
+        preset: saved.into(),
         ..Config::default()
     });
     f.shell.programs().set(&[SYNAPSE]);
@@ -933,6 +898,7 @@ fn while_razer_software_runs_a_weak_charge_after_a_failed_custom_sends_silent_ag
         .app()
         .on_performance(ui::PerformanceCommand::SetPreset(Preset::Custom));
     assert!(clicked.is_err());
+    assert!(f.shell.app().preset_failures() > 0);
     f.shell.app().machine_mut().controller.inner.fails = false;
     f.shell.app().machine_mut().controller.inner.charger = crate::fakes::FakeCharger::UsbC;
     let before = f.shell.app().machine().controller.inner.sent.len();
@@ -945,12 +911,22 @@ fn while_razer_software_runs_a_weak_charge_after_a_failed_custom_sends_silent_ag
         );
     }
 
-    let silent = PerfMode::Silent.commands(&BLADE_18).unwrap();
+    let commands = saved.commands(&BLADE_18).unwrap();
     assert!(
-        sent_since(&f, before).starts_with(&silent),
+        sent_since(&f, before).starts_with(&commands),
         "{:?}",
         sent_since(&f, before)
     );
+}
+
+#[test]
+fn while_razer_software_runs_a_weak_charge_after_a_failed_custom_sends_silent_again() {
+    a_weak_charge_after_a_failed_custom_while_razer_runs_sends_again(PerfMode::Silent);
+}
+
+#[test]
+fn while_razer_software_runs_a_weak_charge_after_a_failed_custom_sends_performance_again() {
+    a_weak_charge_after_a_failed_custom_while_razer_runs_sends_again(PerfMode::Performance);
 }
 
 #[test]
