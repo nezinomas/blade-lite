@@ -848,6 +848,40 @@ fn while_razer_software_runs_a_weak_charger_on_a_tick_still_runs_balanced() {
     assert_eq!(sent_since(&f, before), balanced);
 }
 
+/// Performance runs on battery since ticket 307, so a failed one goes
+/// again there while Synapse runs: it ends a Custom as well (ticket 258).
+#[test]
+fn while_razer_software_runs_a_failed_performance_on_battery_is_sent_again() {
+    let f = fixture(Config {
+        preset: Preset::Performance,
+        ..Config::default()
+    });
+    f.shell.programs().set(&[SYNAPSE]);
+    look(&f);
+    FAKE_ON_BATTERY.set(true);
+    super::sleep::power(&f, &[PowerEvent::OnBattery]);
+    f.shell.app().machine_mut().controller.inner.fails = true;
+    f.shell.act(|app| app.on_power(PowerEvent::Resumed));
+    f.shell.app().machine_mut().controller.inner.fails = false;
+    assert!(f.shell.app().preset_failures() > 0);
+    let before = f.shell.app().machine().controller.inner.sent.len();
+
+    let start = std::time::Instant::now();
+    for second in [0, 10, 20, 30] {
+        f.shell.tick_at(
+            start + Duration::from_secs(second),
+            std::time::SystemTime::now(),
+        );
+    }
+
+    let performance = PerfMode::Performance.commands(&BLADE_18).unwrap();
+    assert!(
+        sent_since(&f, before).starts_with(&performance),
+        "{:?}",
+        sent_since(&f, before)
+    );
+}
+
 #[test]
 fn while_razer_software_runs_a_failed_battery_preset_is_sent_again() {
     let f = fixture_on(
@@ -900,16 +934,25 @@ fn a_weak_charge_after_a_failed_custom_while_razer_runs_sends_again(saved: PerfM
     assert!(clicked.is_err());
     assert!(f.shell.app().preset_failures() > 0);
     f.shell.app().machine_mut().controller.inner.fails = false;
-    f.shell.app().machine_mut().controller.inner.charger = crate::fakes::FakeCharger::UsbC;
-    let before = f.shell.app().machine().controller.inner.sent.len();
-
+    let on_ac = f.shell.app().machine().controller.inner.sent.len();
     let start = std::time::Instant::now();
-    for second in [0, 10, 20, 30] {
+    let tick = |second| {
         f.shell.tick_at(
             start + Duration::from_secs(second),
             std::time::SystemTime::now(),
         );
-    }
+    };
+    // On AC nothing goes again, and the tries stay for the weak charge.
+    [0, 10, 20, 30].into_iter().for_each(tick);
+    assert!(
+        !sent_since(&f, on_ac).iter().any(|c| c.id == 0x0D02),
+        "{:?}",
+        sent_since(&f, on_ac)
+    );
+    f.shell.app().machine_mut().controller.inner.charger = crate::fakes::FakeCharger::UsbC;
+    let before = f.shell.app().machine().controller.inner.sent.len();
+
+    [40, 50, 60, 70].into_iter().for_each(tick);
 
     let commands = saved.commands(&BLADE_18).unwrap();
     assert!(

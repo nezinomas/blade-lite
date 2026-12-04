@@ -912,8 +912,8 @@ fn refuse_manual_fans(modes: &[Vec<u8>]) {
 /// auto, else Balanced with fans auto, as the app sends it on battery. So
 /// an unknown mode such as `06`, a preset the app never runs on battery,
 /// and manual fans (whose targets the probe does not read) are never
-/// written back. The preset test puts
-/// back the same when it is off the full power charger (ticket 292).
+/// written back. The preset test puts back the same when it is off the
+/// full power charger (ticket 292).
 fn modes_to_put_back(before: &[Vec<u8>]) -> Vec<Vec<u8>> {
     use razer_proto::{BLADE_18, PerfMode};
 
