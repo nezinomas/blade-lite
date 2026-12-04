@@ -28,9 +28,11 @@ fn menu_opened_at(now: Instant) {
 /// with `TrackPopupMenu`, which waits in Windows' menu loop, and says
 /// nothing at its close. The poll timer kept running in that loop
 /// (`docs/NOTES.md`, laptop check 24), so a time well past the 1 s poll
-/// shows only that the loop was held after the open (the menu is the
-/// suspect, not proven; a sleep also makes it long). A short one does
-/// not clear the menu for a later hold, as it may still be open.
+/// shows only that the loop was held after the open (by the menu, the
+/// autostart read at the open or other work: not proven; a sleep may
+/// add to it, whether `Instant` counts one is not checked, `NOTES.md`).
+/// A short one does not clear the menu for a later hold, as it may
+/// still be open.
 fn take_poll_after_menu_line(now: Instant) -> Option<String> {
     let opened = MENU_OPENED.with(Cell::take)?;
     let ms = now.saturating_duration_since(opened).as_millis();
