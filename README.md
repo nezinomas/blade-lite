@@ -56,8 +56,8 @@ profile. Only the Blade 18 2025 has one.
 | Refresh rate: 60 / 120 / 240 Hz (440 Hz in 1920×1200 mode) | Display |
 | Switch to 60 Hz on battery, the old rate back on the charger | Display |
 | Native display mode: 3840×2400 at 240 Hz or 1920×1200 at 440 Hz (after a restart) | Display |
-| Presets: Silent, Balanced, Performance; on battery or a weak charge (anything but the Razer charger's reply, such as a USB-C monitor) only Silent and Balanced | Performance |
-| Custom preset: CPU boost, GPU boost, manual fan or auto | Performance |
+| Presets: Silent, Balanced, Performance, also on battery or a weak charge (anything but the Razer charger's reply, such as a USB-C monitor) | Performance |
+| Custom preset: CPU boost, GPU boost, manual fan or auto; only on the Razer charger | Performance |
 | Battery charge limit (80%) and battery health | Performance |
 | Keyboard brightness and a static colour (swatches and a custom colour) | Keyboard and touchpad |
 | Lid logo light, vapor chamber light | Keyboard and touchpad |
@@ -142,7 +142,7 @@ The UI toolkit is [Slint](https://slint.dev) with its Fluent style.
 
 ## If the fans are stuck
 
-If the fans stay fast or slow, or Performance stays on battery, see
+If the fans stay fast or slow, or Custom stays on battery, see
 [docs/recovery.md](docs/recovery.md).
 
 ## If the keyboard lights go off or blink
