@@ -43,13 +43,13 @@ Start the app as above. A blue bolt icon shows in the tray. It may hide under th
 7. **Double click (ticket 176).** Close the window. Double-click the icon. The window opens and comes to the front. No flyout stays open. Wait a second: one single click then opens the flyout as before.
 8. **Menu.** Right-click the icon. "Open window" opens the window. "Quit" ends the app, and the icon goes away.
 
-# Battery presets check (stage 36)
+# Battery presets check (stage 36, ticket 307)
 
-Start the app on the charger, with Performance set.
+Start the app on the charger, with Custom set.
 
-1. **Unplug.** The Performance mode buttons show Balanced. Performance and Custom grey out, in the window and the flyout. Clicking them does nothing.
-2. **Pick Silent.** It works on battery.
-3. **Plug in.** The preset you picked last comes back. If you picked nothing on battery, Performance comes back.
+1. **Unplug.** The Performance mode buttons show Balanced. Custom greys out, in the window and the flyout. Clicking it does nothing.
+2. **Pick Silent, then Performance.** Both work on battery.
+3. **Plug in.** The preset you picked last stays. Pick Custom, unplug and plug in again without a pick: Custom comes back.
 
 # One copy and autostart check (stage 29)
 

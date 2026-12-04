@@ -8,7 +8,7 @@ This page says how to get back to normal.
 
 - The fans stay fast, and the laptop is cool.
 - The fans stay slow or still, and the laptop gets hot under load.
-- Performance stays on after you pull the charger.
+- Custom stays on after you pull the charger (Performance on battery is normal since ticket 307).
 
 ## Fans stuck on a manual speed
 
@@ -35,7 +35,7 @@ steps (Custom with the fans on auto and the lowest boosts, then Balanced)
 and ends, with no window (ticket 148; laptop check 64). It sends nothing
 while Blade Lite or Razer software runs.
 
-## Performance stays on, or another preset
+## Custom stays on, or another preset
 
 Start Blade Lite and pick **Balanced**.
 

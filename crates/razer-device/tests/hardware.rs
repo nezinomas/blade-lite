@@ -290,8 +290,9 @@ fn each_preset_is_set_and_read_back_and_the_old_one_restored() {
         })
         .collect();
 
-    // The modes read on AC may be Performance: off the full power charger
-    // now, the battery's own put-back goes instead (ticket 292).
+    // The modes read on AC may be Custom: off the full power charger now,
+    // the battery's own put-back goes instead (ticket 292), which keeps a
+    // battery preset as read (Performance too since ticket 307).
     let modes = match on_full_power(&mut device) {
         Ok(()) => before.clone(),
         Err(error) => {
@@ -905,13 +906,14 @@ fn refuse_manual_fans(modes: &[Vec<u8>]) {
     );
 }
 
-/// The mode writes that put back what the battery probe read before it
-/// sent Balanced (ticket 211): the replies as read when each zone holds one
-/// of the model's battery presets with fans auto, else Balanced with fans
-/// auto, as the app sends it on battery. So an unknown mode such as `06`,
-/// a preset the app never runs on battery, and manual fans (whose targets
-/// the probe does not read) are never written back. The preset test puts
-/// back the same when it is off the full power charger (ticket 292).
+/// The mode writes that put back what the battery probe read before its
+/// send (Balanced, ticket 211; Performance, ticket 307): the replies as
+/// read when each zone holds one of the model's battery presets with fans
+/// auto, else Balanced with fans auto, as the app sends it on battery. So
+/// an unknown mode such as `06`, a preset the app never runs on battery,
+/// and manual fans (whose targets the probe does not read) are never
+/// written back. The preset test puts back the same when it is off the
+/// full power charger (ticket 292).
 fn modes_to_put_back(before: &[Vec<u8>]) -> Vec<Vec<u8>> {
     use razer_proto::{BLADE_18, PerfMode};
 
@@ -1786,9 +1788,10 @@ fn load_test_asked() -> bool {
 }
 
 /// Refuses to run, sending no write, unless the laptop is on AC and on the
-/// model's full power charger, as the app needs for Performance or a manual
-/// Custom fan. Call it before the first write of such a test; each wait
-/// after it goes through [`rest_on_power`] (ticket 274).
+/// model's full power charger, as the app needs for Custom (Performance
+/// too before ticket 307; kept here as the stricter limit). Call it before
+/// the first write of such a test; each wait after it goes through
+/// [`rest_on_power`] (ticket 274).
 fn require_full_power<C: Clock>(device: &mut Device<HidTransport, C>) {
     if let Err(error) = on_full_power(device) {
         panic!("{error}: not run");
@@ -2426,19 +2429,19 @@ fn balanced_writes() -> Vec<Vec<u8>> {
 fn the_battery_probe_puts_back_battery_presets_as_read() {
     let mut modes = balanced_writes();
     modes[0] = vec![1, 1, 0x05, 0x00];
+    // Performance runs on battery since ticket 307.
+    modes[3] = vec![1, 4, 0x02, 0x00];
 
     assert_eq!(modes_to_put_back(&modes), modes);
 }
 
-/// The app never runs Performance or Custom on battery.
+/// The app never runs Custom on battery.
 #[test]
 fn the_battery_probe_puts_back_balanced_over_presets_not_run_on_battery() {
-    for args in [[1, 4, 0x02, 0x00], [1, 4, 0x04, 0x00]] {
-        let mut modes = balanced_writes();
-        modes[3] = args.to_vec();
+    let mut modes = balanced_writes();
+    modes[3] = vec![1, 4, 0x04, 0x00];
 
-        assert_eq!(modes_to_put_back(&modes), balanced_writes(), "{args:02X?}");
-    }
+    assert_eq!(modes_to_put_back(&modes), balanced_writes());
 }
 
 #[test]
@@ -2802,19 +2805,34 @@ fn the_modes_follow_the_power_source() {
 }
 
 /// Ticket 211: does Balanced, sent on battery as the app sends it, hold, or
-/// does the controller put mode `06` over it? Sends Balanced with fans auto
-/// in each zone, reads the zones each 2 s for 60 s, then puts back the
-/// modes read before only if [`unknown_modes`] takes them, else Balanced
-/// (never an unknown mode such as `06`). Refuses to run off battery. Fails
-/// on any read after the send that is not Balanced on auto.
+/// does the controller put mode `06` over it? See [`preset_holds_on_battery`].
 #[test]
 #[ignore = "needs the Blade 18 on battery and BLADE_BALANCED_PROBE=1; sends Balanced; about 70 s"]
 fn balanced_holds_on_battery() {
-    use razer_proto::{BLADE_18, PerfMode};
-
-    if !opted_in("BLADE_BALANCED_PROBE") {
-        return;
+    if opted_in("BLADE_BALANCED_PROBE") {
+        preset_holds_on_battery(razer_proto::PerfMode::Balanced);
     }
+}
+
+/// Ticket 307: does Performance, which the app now runs on battery, hold
+/// there, or does the controller put another mode over it? See
+/// [`preset_holds_on_battery`].
+#[test]
+#[ignore = "needs the Blade 18 on battery and BLADE_PERFORMANCE_PROBE=1; sends Performance; about 70 s"]
+fn performance_holds_on_battery() {
+    if opted_in("BLADE_PERFORMANCE_PROBE") {
+        preset_holds_on_battery(razer_proto::PerfMode::Performance);
+    }
+}
+
+/// Sends `preset` with fans auto in each zone, as the app sends it, reads
+/// the zones each 2 s for 60 s, then puts back the modes read before only
+/// if [`modes_to_put_back`] takes them, else Balanced (never an unknown
+/// mode such as `06`). Refuses to run off battery. Fails on any read after
+/// the send that is not `preset` on auto.
+fn preset_holds_on_battery(preset: razer_proto::PerfMode) {
+    use razer_proto::BLADE_18;
+
     assert_eq!(
         platform::on_battery(),
         Some(true),
@@ -2824,11 +2842,14 @@ fn balanced_holds_on_battery() {
     // A state it can't read is not sent to; a clean 06 is what it is for.
     let before = try_preset_args(&mut device)
         .unwrap_or_else(|error| panic!("modes not read ({error}): not run"));
-    let balanced = PerfMode::Balanced.commands(&BLADE_18).unwrap();
+    // A mode write alone leaves a manual fan's target (ticket 291), and the
+    // put-back writes modes alone. A clean `06` reads with fans auto.
+    refuse_manual_fans(&before);
+    let commands = preset.commands(&BLADE_18).unwrap();
 
     // From here on every step keeps its result, and the modes are put back
     // before any assert.
-    let set = device.run(&balanced).map_err(|error| error.to_string());
+    let set = device.run(&commands).map_err(|error| error.to_string());
     let mut seen = Vec::new();
     if set.is_ok() {
         for _ in 0..30 {
@@ -2859,14 +2880,14 @@ fn balanced_holds_on_battery() {
     // The lasting state first, so its error is never hidden.
     assert!(put_back.iter().all(Result::is_ok), "check the fans by hand");
     set.unwrap();
-    let written: Vec<Vec<u8>> = balanced.into_iter().map(|command| command.args).collect();
+    let written: Vec<Vec<u8>> = commands.into_iter().map(|command| command.args).collect();
     let other: Vec<_> = seen
         .iter()
         .filter(|(_, _, read)| read.as_ref() != Ok(&written))
         .collect();
     assert!(
         other.is_empty(),
-        "not Balanced after the send: {other:02X?}"
+        "not {preset:?} after the send: {other:02X?}"
     );
 }
 

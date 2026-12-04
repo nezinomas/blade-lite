@@ -153,9 +153,9 @@ pub struct Machine<C, D, R, K> {
 pub(super) const NOT_UNDERSTOOD: &str = "charger reply not understood: the battery presets run";
 
 /// What powers the laptop. Only the battery presets run on the battery or
-/// a weak charger, as Synapse does. The charger is read at start, after
-/// each resume and power event, before a click or key asks for a preset
-/// not offered on battery, and on the polls.
+/// a weak charger (all but Custom on the Blade 18 since ticket 307). The
+/// charger is read at start, after each resume and power event, before a
+/// click or key asks for a preset not offered on battery, and on the polls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Power {
     Charger,

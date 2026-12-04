@@ -11,10 +11,11 @@ use razer_proto::{BLADE_18, NativeMode, PerfMode};
 use slint::{ComponentHandle, Model};
 
 use super::{
-    FAKE_ON_BATTERY, FAKE_RELEASED, FAKE_REOPENED, Fixture, click, fixture, fixture_with_programs,
-    log_path,
+    FAKE_ON_BATTERY, FAKE_RELEASED, FAKE_REOPENED, Fixture, click, fixture, fixture_on,
+    fixture_with_programs, log_path,
 };
 use crate::Choice;
+use crate::fakes::STEP_DOWN;
 use crate::shell::{Reopened, note_open};
 
 const SYNAPSE: &str = "Razer Synapse Service";
@@ -146,10 +147,13 @@ fn a_click_before_the_tick_after_an_open_again_sends_nothing() {
 
 #[test]
 fn a_charger_pulled_in_the_pause_after_an_open_again_sends_no_ac_preset() {
-    let f = fixture(Config {
-        preset: Preset::Performance,
-        ..Config::default()
-    });
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    );
     let (sender, receiver) = std::sync::mpsc::channel();
     f.shell.listen_for_power(receiver);
     let before = f.shell.app().machine().controller.inner.sent.len();
@@ -290,11 +294,14 @@ fn the_settings_go_again_after_a_pause_when_a_razer_updater_ends() {
 
 #[test]
 fn a_charger_pulled_while_an_updater_runs_sends_the_battery_preset_once_at_its_end() {
-    let f = fixture(Config {
-        preset: Preset::Performance,
-        sixty_hz_on_battery: true,
-        ..Config::default()
-    });
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            sixty_hz_on_battery: true,
+            ..Config::default()
+        },
+    );
     f.shell.programs().set(&[UPDATER]);
     look(&f);
     FAKE_ON_BATTERY.set(true);
@@ -817,10 +824,13 @@ fn sent_since(f: &Fixture, before: usize) -> Vec<razer_proto::Command> {
 
 #[test]
 fn while_razer_software_runs_a_weak_charger_on_a_tick_still_runs_balanced() {
-    let f = fixture(Config {
-        preset: Preset::Performance,
-        ..Config::default()
-    });
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    );
     f.shell.programs().set(&[SYNAPSE]);
     look(&f);
     f.shell.app().machine_mut().controller.inner.charger = crate::fakes::FakeCharger::UsbC;
@@ -838,12 +848,49 @@ fn while_razer_software_runs_a_weak_charger_on_a_tick_still_runs_balanced() {
     assert_eq!(sent_since(&f, before), balanced);
 }
 
+/// Performance runs on battery since ticket 307, so a failed one goes
+/// again there while Synapse runs: it ends a Custom as well (ticket 258).
 #[test]
-fn while_razer_software_runs_a_failed_battery_preset_is_sent_again() {
+fn while_razer_software_runs_a_failed_performance_on_battery_is_sent_again() {
     let f = fixture(Config {
         preset: Preset::Performance,
         ..Config::default()
     });
+    f.shell.programs().set(&[SYNAPSE]);
+    look(&f);
+    FAKE_ON_BATTERY.set(true);
+    super::sleep::power(&f, &[PowerEvent::OnBattery]);
+    f.shell.app().machine_mut().controller.inner.fails = true;
+    f.shell.act(|app| app.on_power(PowerEvent::Resumed));
+    f.shell.app().machine_mut().controller.inner.fails = false;
+    assert!(f.shell.app().preset_failures() > 0);
+    let before = f.shell.app().machine().controller.inner.sent.len();
+
+    let start = std::time::Instant::now();
+    for second in [0, 10, 20, 30] {
+        f.shell.tick_at(
+            start + Duration::from_secs(second),
+            std::time::SystemTime::now(),
+        );
+    }
+
+    let performance = PerfMode::Performance.commands(&BLADE_18).unwrap();
+    assert!(
+        sent_since(&f, before).starts_with(&performance),
+        "{:?}",
+        sent_since(&f, before)
+    );
+}
+
+#[test]
+fn while_razer_software_runs_a_failed_battery_preset_is_sent_again() {
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    );
     f.shell.programs().set(&[SYNAPSE]);
     look(&f);
     f.shell.app().machine_mut().controller.inner.fails = true;
@@ -868,12 +915,72 @@ fn while_razer_software_runs_a_failed_battery_preset_is_sent_again() {
     );
 }
 
-#[test]
-fn while_razer_software_runs_the_full_charger_back_sends_nothing() {
+/// `saved`, a Custom click whose send failed while Synapse runs on AC (the
+/// controller may run Custom), then a weak charge: `saved` goes again, so
+/// Custom can't stay on the weak charge (ticket 258). Performance too since
+/// ticket 307: it runs there, and its send ends a Custom as well.
+fn a_weak_charge_after_a_failed_custom_while_razer_runs_sends_again(saved: PerfMode) {
     let f = fixture(Config {
-        preset: Preset::Performance,
+        preset: saved.into(),
         ..Config::default()
     });
+    f.shell.programs().set(&[SYNAPSE]);
+    look(&f);
+    f.shell.app().machine_mut().controller.inner.fails = true;
+    let clicked = f
+        .shell
+        .app()
+        .on_performance(ui::PerformanceCommand::SetPreset(Preset::Custom));
+    assert!(clicked.is_err());
+    assert!(f.shell.app().preset_failures() > 0);
+    f.shell.app().machine_mut().controller.inner.fails = false;
+    let on_ac = f.shell.app().machine().controller.inner.sent.len();
+    let start = std::time::Instant::now();
+    let tick = |second| {
+        f.shell.tick_at(
+            start + Duration::from_secs(second),
+            std::time::SystemTime::now(),
+        );
+    };
+    // On AC nothing goes again, and the tries stay for the weak charge.
+    [0, 10, 20, 30].into_iter().for_each(tick);
+    assert!(
+        !sent_since(&f, on_ac).iter().any(|c| c.id == 0x0D02),
+        "{:?}",
+        sent_since(&f, on_ac)
+    );
+    f.shell.app().machine_mut().controller.inner.charger = crate::fakes::FakeCharger::UsbC;
+    let before = f.shell.app().machine().controller.inner.sent.len();
+
+    [40, 50, 60, 70].into_iter().for_each(tick);
+
+    let commands = saved.commands(&BLADE_18).unwrap();
+    assert!(
+        sent_since(&f, before).starts_with(&commands),
+        "{:?}",
+        sent_since(&f, before)
+    );
+}
+
+#[test]
+fn while_razer_software_runs_a_weak_charge_after_a_failed_custom_sends_silent_again() {
+    a_weak_charge_after_a_failed_custom_while_razer_runs_sends_again(PerfMode::Silent);
+}
+
+#[test]
+fn while_razer_software_runs_a_weak_charge_after_a_failed_custom_sends_performance_again() {
+    a_weak_charge_after_a_failed_custom_while_razer_runs_sends_again(PerfMode::Performance);
+}
+
+#[test]
+fn while_razer_software_runs_the_full_charger_back_sends_nothing() {
+    let f = fixture_on(
+        &STEP_DOWN,
+        Config {
+            preset: Preset::Performance,
+            ..Config::default()
+        },
+    );
     f.shell.programs().set(&[SYNAPSE]);
     look(&f);
     f.shell.app().machine_mut().controller.inner.charger = crate::fakes::FakeCharger::UsbC;

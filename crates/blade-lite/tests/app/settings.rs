@@ -6,7 +6,9 @@ use blade_core::{Config, CustomSettings, Lighting, Preset};
 use platform::PowerEvent;
 use razer_proto::{BLADE_18, PerfMode, Rgb};
 
-use crate::{WHITE, app, app_with, break_save, lighting_commands, logo, panel_hz, sent};
+use crate::{
+    WHITE, app, app_with, break_save, lighting_commands, logo, panel_hz, sent, step_down_app,
+};
 
 const BLUE: Rgb = Rgb::new(0x00, 0x78, 0xD4);
 
@@ -122,7 +124,7 @@ fn import_on_battery_checks_the_saved_custom_too() {
 
 #[test]
 fn import_on_battery_runs_the_battery_preset_and_keeps_the_saved_one() {
-    let (mut app, dir, _) = app();
+    let (mut app, dir, _) = step_down_app();
     app.take_on_battery(Some(true));
     let file = Config {
         preset: Preset::Performance,

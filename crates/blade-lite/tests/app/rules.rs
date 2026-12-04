@@ -1,12 +1,12 @@
 //! The rules of ticket 146 for what the app sends, shared by the app's
 //! property tests (ticket 165) and the window tests' soak (ticket 147):
 //! every value in the model's range, a fan target only with a manual
-//! Custom, and on battery or a weak charge no Performance, no manual fan
-//! and no boost.
+//! Custom, and on battery or a weak charge no preset but the model's
+//! battery presets, no manual fan and no boost.
 
 use std::collections::HashMap;
 
-use razer_proto::{BLADE_18, Command};
+use razer_proto::{BLADE_18, Command, PerfMode};
 
 pub const SET_PRESET: u16 = 0x0D02;
 pub const SET_FAN: u16 = 0x0D01;
@@ -47,15 +47,14 @@ pub fn assert_in_range(command: &Command) {
     }
 }
 
-/// On battery or a weak charge, no Performance, no manual fan and no boost
-/// goes. Custom with the fans on auto goes only as the first part of the
-/// quit preset, so a Silent or Balanced write comes after it, unless a run
+/// On battery or a weak charge, no preset but the model's battery presets,
+/// no manual fan and no boost goes. Custom with the fans on auto goes only
+/// as the first step that ends a manual fan (the quit preset's, or a
+/// change to another preset's), so a battery preset's write comes after
+/// it, unless a run
 /// may have failed partway (`may_cut`): the app then stops, as it should.
 pub fn assert_battery_safe(sent: &[Command], may_cut: bool) {
-    let bytes = BLADE_18.mode_bytes;
-    let quiet = |c: &Command| {
-        c.id == SET_PRESET && (c.args[2] == bytes.silent || c.args[2] == bytes.balanced)
-    };
+    let quiet = |c: &Command| c.id == SET_PRESET && runs_on_battery(c.args[2]);
     for (at, command) in sent.iter().enumerate() {
         assert_ne!(command.id, SET_FAN, "a fan target on battery: {sent:?}");
         if command.id == SET_BOOST {
@@ -66,7 +65,7 @@ pub fn assert_battery_safe(sent: &[Command], may_cut: bool) {
         }
         let (mode, fan) = (command.args[2], command.args[3]);
         assert!(
-            mode != bytes.performance && fan == 0,
+            (mode == BLADE_18.custom.mode || runs_on_battery(mode)) && fan == 0,
             "on battery: {sent:?}"
         );
         if mode == BLADE_18.custom.mode && !may_cut {
@@ -135,16 +134,23 @@ impl Zones {
         }
     }
 
-    /// On battery or a weak charge, no known zone runs Performance or
-    /// Custom with a manual fan.
+    /// On battery or a weak charge, no known zone runs a preset but the
+    /// model's battery presets, or Custom with a manual fan.
     pub fn assert_battery_safe(&self) {
         let custom = BLADE_18.custom;
         for (zone, &(mode, fan)) in &self.0 {
+            let preset = PerfMode::from_reply(&BLADE_18, *zone, &[VARIABLE_STORAGE, *zone, mode]);
             assert!(
-                mode != BLADE_18.mode_bytes.performance
+                preset.is_none_or(|preset| BLADE_18.battery_presets.contains(&preset))
                     && !(mode == custom.mode && fan != FAN_AUTO),
                 "zone {zone} runs {mode:#x} with fan {fan} on battery"
             );
         }
     }
+}
+
+/// Whether `mode` is the byte of one of the model's battery presets.
+pub fn runs_on_battery(mode: u8) -> bool {
+    PerfMode::from_reply(&BLADE_18, 1, &[VARIABLE_STORAGE, 1, mode])
+        .is_some_and(|preset| BLADE_18.battery_presets.contains(&preset))
 }

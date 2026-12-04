@@ -12,12 +12,20 @@ use platform::{
 use razer_device::DeviceError;
 use razer_proto::{
     BLADE_18, Brightness, Celsius, ChargeLimit, Charger, Command, FirmwareVersion, Logo,
-    ModelProfile, NativeMode, Rgb, static_colour,
+    ModelProfile, NativeMode, PerfMode, Rgb, static_colour,
 };
 use tempfile::TempDir;
 
 pub const SET_CHARGE_LIMIT: u16 = 0x0712;
 pub const SET_LOGO: u16 = 0x0300;
+
+/// The Blade 18 as it was before ticket 307: Performance does not run on
+/// battery or a weak charge, so it steps down to Balanced there. Tests of
+/// that step use it; on the Blade 18 only Custom steps down now.
+pub const STEP_DOWN: ModelProfile = ModelProfile {
+    battery_presets: &[PerfMode::Silent, PerfMode::Balanced],
+    ..BLADE_18
+};
 
 pub fn logo() -> Logo {
     BLADE_18.logo.unwrap()

@@ -29,7 +29,7 @@ use i_slint_backend_testing::{
     AccessibleRole, ElementHandle, ElementRoot, TestingBackend, TestingBackendOptions,
 };
 use platform::{BatteryHealth, CpuTimes, FileDialog, GpuReading, PowerReading, Programs, Sensors};
-use razer_proto::{BLADE_18, Command, PerfMode, Rgb};
+use razer_proto::{BLADE_18, Command, ModelProfile, PerfMode, Rgb};
 use slint::platform::PointerEventButton;
 use slint::{ComponentHandle, LogicalSize};
 use tempfile::TempDir;
@@ -262,6 +262,20 @@ pub fn fixture(config: Config) -> Fixture {
 /// [`fixture`], with `programs` running at start: the shell looks for
 /// Razer software before the first fill, as the app does.
 pub fn fixture_with_programs(config: Config, programs: &[&str]) -> Fixture {
+    fixture_with_programs_on(&BLADE_18, config, programs)
+}
+
+/// [`fixture`] on `model`.
+pub fn fixture_on(model: &'static ModelProfile, config: Config) -> Fixture {
+    fixture_with_programs_on(model, config, &[])
+}
+
+/// [`fixture_with_programs`] on `model`.
+pub fn fixture_with_programs_on(
+    model: &'static ModelProfile,
+    config: Config,
+    programs: &[&str],
+) -> Fixture {
     // Each test runs on its own thread, and Slint keeps one platform per
     // thread. The software renderer lets a test take a picture.
     slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
@@ -285,7 +299,7 @@ pub fn fixture_with_programs(config: Config, programs: &[&str]) -> Fixture {
     FAKE_GPU.set(FakeGpu::Asleep);
     FAKE_NUM_LOCK.set(false);
     FAKE_USB_SUSPEND_ON.set(false);
-    let (mut app, dir, _) = app_on(&BLADE_18, config);
+    let (mut app, dir, _) = app_on(model, config);
     let controller = &mut app.machine_mut().controller.inner;
     controller.logo_reply = Some(vec![0, 4, 1]);
     controller.charge = Some(0x50);

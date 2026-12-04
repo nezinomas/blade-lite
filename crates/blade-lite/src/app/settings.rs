@@ -65,7 +65,7 @@ where
     /// sends the preset again. The 60 Hz switch acts at once, as a click on
     /// it does, and stays off if 60 Hz can't be set.
     fn replace_config(&mut self, config: Config) -> Result<(), AppError> {
-        // It may send Performance or Custom (ticket 257).
+        // It may send Custom (ticket 257).
         let before = self.read_charger_before(config.preset);
         let running = self.running(config);
         if let Err(error) = check(&config, self.model).and_then(|()| check(&running, self.model)) {

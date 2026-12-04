@@ -242,8 +242,9 @@ pub const BLADE_18: ModelProfile = ModelProfile {
         balanced: 0x00,
         performance: 0x02,
     },
-    // Performance and Custom run as Balanced on battery.
-    battery_presets: &[PerfMode::Silent, PerfMode::Balanced],
+    // Custom runs as Balanced on battery. Performance runs there too
+    // (user, 2026-12-04, ticket 307).
+    battery_presets: &[PerfMode::Silent, PerfMode::Balanced, PerfMode::Performance],
     // Synapse sets all four. r-helper sets only 1 and 2.
     perf_zones: &[1, 2, 3, 4],
     custom: CustomLimits {

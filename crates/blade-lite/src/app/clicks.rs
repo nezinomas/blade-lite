@@ -76,8 +76,8 @@ where
 
     /// Sends the preset that runs if a charger read changed it from
     /// `before`, as a power event does: no later poll sees that change, so
-    /// Performance or Custom would keep running on a weak charge (or the
-    /// app show Performance while Balanced runs). A failed
+    /// Custom would keep running on a weak charge (or the app show Custom
+    /// while Balanced runs). A failed
     /// send is logged, and marks the preset unsure, so the polls send it
     /// again; the caller's own error is the one shown.
     pub(super) fn send_if_read_changed(&mut self, before: Option<Preset>) {

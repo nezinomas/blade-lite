@@ -76,33 +76,47 @@ fn on_ac_every_preset_can_be_picked() {
 }
 
 #[test]
-fn on_battery_only_silent_and_balanced_can_be_picked() {
+fn on_battery_all_but_custom_can_be_picked() {
     let view = on_battery(Preset::Balanced);
 
     let enabled: Vec<bool> = view.presets.iter().map(|option| option.enabled).collect();
-    assert_eq!(enabled, [true, true, false, false]);
+    assert_eq!(enabled, [true, true, true, false]);
     assert_eq!(
         view.pick_preset(0),
         Some(PerformanceCommand::SetPreset(Preset::Silent))
     );
-    assert_eq!(view.pick_preset(2), None);
+    assert_eq!(
+        view.pick_preset(2),
+        Some(PerformanceCommand::SetPreset(Preset::Performance))
+    );
     assert_eq!(view.pick_preset(3), None);
 }
 
 #[test]
-fn on_battery_a_saved_performance_shows_as_balanced_without_sliders() {
-    for preset in [Preset::Performance, Preset::Custom] {
-        let view = on_battery(preset);
+fn on_battery_a_saved_custom_shows_as_balanced_without_sliders() {
+    let view = on_battery(Preset::Custom);
 
-        let selected: Vec<&str> = view
-            .presets
-            .iter()
-            .filter(|option| option.selected)
-            .map(|option| option.label)
-            .collect();
-        assert_eq!(selected, ["Balanced"], "{preset:?}");
-        assert!(view.sliders.is_empty(), "{preset:?}");
-    }
+    let selected: Vec<&str> = view
+        .presets
+        .iter()
+        .filter(|option| option.selected)
+        .map(|option| option.label)
+        .collect();
+    assert_eq!(selected, ["Balanced"]);
+    assert!(view.sliders.is_empty(), "{:?}", view.sliders);
+}
+
+#[test]
+fn on_battery_a_saved_performance_shows_as_performance() {
+    let view = on_battery(Preset::Performance);
+
+    let selected: Vec<&str> = view
+        .presets
+        .iter()
+        .filter(|option| option.selected)
+        .map(|option| option.label)
+        .collect();
+    assert_eq!(selected, ["Performance"]);
 }
 
 #[test]

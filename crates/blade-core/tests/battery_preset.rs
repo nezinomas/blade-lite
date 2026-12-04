@@ -17,13 +17,16 @@ const BALANCED_ONLY: ModelProfile = ModelProfile {
 };
 
 #[test]
-fn only_silent_and_balanced_are_offered_on_battery() {
+fn silent_balanced_and_performance_are_offered_on_battery() {
     let offered: Vec<Preset> = ALL
         .into_iter()
         .filter(|preset| preset.offered_on_battery(&BLADE_18))
         .collect();
 
-    assert_eq!(offered, [Preset::Silent, Preset::Balanced]);
+    assert_eq!(
+        offered,
+        [Preset::Silent, Preset::Balanced, Preset::Performance]
+    );
 }
 
 #[test]
@@ -48,7 +51,7 @@ fn on_ac_the_saved_preset_runs() {
 }
 
 #[test]
-fn on_battery_performance_and_custom_run_as_balanced() {
+fn on_battery_custom_runs_as_balanced() {
     let running: Vec<Preset> = ALL
         .into_iter()
         .map(|preset| preset.running(true, &BLADE_18))
@@ -59,7 +62,7 @@ fn on_battery_performance_and_custom_run_as_balanced() {
         [
             Preset::Silent,
             Preset::Balanced,
-            Preset::Balanced,
+            Preset::Performance,
             Preset::Balanced
         ]
     );

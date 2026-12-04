@@ -1,5 +1,6 @@
 //! A weak charge, such as a USB-C monitor that powers the laptop, runs only
-//! the battery presets, as Synapse does.
+//! the battery presets: all but Custom on the Blade 18 since ticket 307.
+//! The step down is tested on `STEP_DOWN`, where Performance steps down.
 
 use blade_core::{Config, Preset};
 use platform::PowerEvent;
@@ -10,7 +11,9 @@ use ui::PerformanceCommand;
 use blade_lite::AppError;
 
 use crate::fakes::{FakeCharger, TestApp};
-use crate::{charger_steady, performance_app, sent};
+use crate::{
+    charger_steady, performance_app, sent, step_down_app, step_down_performance_app, step_down_with,
+};
 
 /// Whether every command of the preset was sent.
 fn ran(app: &TestApp, mode: PerfMode) -> bool {
@@ -19,9 +22,44 @@ fn ran(app: &TestApp, mode: PerfMode) -> bool {
 }
 
 fn weak_performance_app() -> (TestApp, TempDir) {
-    let (mut app, dir, _) = performance_app();
+    let (mut app, dir, _) = step_down_performance_app();
     app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
     (app, dir)
+}
+
+#[test]
+fn a_start_on_a_weak_charge_runs_a_saved_performance() {
+    let (mut app, _dir, _) = performance_app();
+    app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
+
+    app.start().unwrap();
+
+    assert!(ran(&app, PerfMode::Performance));
+    assert_eq!(app.running_preset(), Preset::Performance);
+}
+
+#[test]
+fn performance_runs_on_a_weak_charge_and_custom_is_refused() {
+    let (mut app, _dir, _) = crate::app();
+    app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
+    app.start().unwrap();
+    app.machine_mut().controller.inner.sent.clear();
+
+    app.on_performance(PerformanceCommand::SetPreset(Preset::Performance))
+        .unwrap();
+    let custom = app.on_performance(PerformanceCommand::SetPreset(Preset::Custom));
+
+    assert_eq!(
+        sent(&app),
+        PerfMode::Performance.commands(&BLADE_18).unwrap()
+    );
+    assert!(matches!(
+        custom,
+        Err(AppError::NotOnBattery(Preset::Custom))
+    ));
+    let view = app.performance_view();
+    let enabled: Vec<bool> = view.presets.iter().map(|option| option.enabled).collect();
+    assert_eq!(enabled, [true, true, true, false]);
 }
 
 #[test]
@@ -49,7 +87,7 @@ fn a_failed_charger_read_at_start_runs_balanced() {
 
 #[test]
 fn performance_is_refused_on_a_weak_charge() {
-    let (mut app, _dir, _) = crate::app();
+    let (mut app, _dir, _) = step_down_app();
     app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
     app.start().unwrap();
     app.machine_mut().controller.inner.sent.clear();
@@ -77,7 +115,7 @@ fn the_performance_view_offers_only_the_battery_presets() {
 
 #[test]
 fn a_charger_change_on_a_poll_sends_the_preset_it_runs() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.start().unwrap();
     app.machine_mut().controller.inner.sent.clear();
 
@@ -118,7 +156,7 @@ fn flip(app: &mut TestApp, at: std::time::Instant) -> bool {
 
 #[test]
 fn a_charger_read_that_keeps_flipping_stops_stepping_up_after_three_times() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.start().unwrap();
     let start = std::time::Instant::now() + blade_lite::CHARGER_STEADY;
     let minute = std::time::Duration::from_secs(60);
@@ -131,7 +169,7 @@ fn a_charger_read_that_keeps_flipping_stops_stepping_up_after_three_times() {
 
 #[test]
 fn a_flipping_charger_steps_up_again_once_it_was_steady_for_ten_minutes() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.start().unwrap();
     let start = std::time::Instant::now() + blade_lite::CHARGER_STEADY;
     let minute = std::time::Duration::from_secs(60);
@@ -182,7 +220,7 @@ fn on_battery_the_charger_is_not_read() {
 
 #[test]
 fn a_charger_plugged_in_on_a_weak_charge_keeps_balanced() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.on_power(PowerEvent::OnBattery).unwrap();
     app.machine_mut().controller.inner.sent.clear();
     app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
@@ -199,7 +237,7 @@ fn a_charger_plugged_in_on_a_weak_charge_keeps_balanced() {
 #[test]
 fn a_weak_or_failed_read_at_the_end_of_the_wait_keeps_balanced() {
     for charger in [FakeCharger::UsbC, FakeCharger::Fails] {
-        let (mut app, _dir, _) = performance_app();
+        let (mut app, _dir, _) = step_down_performance_app();
         app.on_power(PowerEvent::OnBattery).unwrap();
         app.on_power(PowerEvent::OnAc).unwrap();
         app.machine_mut().controller.inner.sent.clear();
@@ -218,7 +256,7 @@ fn a_weak_or_failed_read_at_the_end_of_the_wait_keeps_balanced() {
 
 #[test]
 fn the_power_key_does_not_step_to_performance_on_a_weak_charge() {
-    let (mut app, _dir, _) = crate::app();
+    let (mut app, _dir, _) = step_down_app();
     app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
     app.start().unwrap();
 
@@ -256,7 +294,7 @@ fn a_weak_charge_coming_with_balanced_saved_is_still_reported() {
 
 #[test]
 fn a_failed_charger_read_on_a_power_event_runs_balanced() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.on_power(PowerEvent::OnBattery).unwrap();
     app.machine_mut().controller.inner.sent.clear();
     app.machine_mut().controller.inner.charger = FakeCharger::Fails;
@@ -269,7 +307,7 @@ fn a_failed_charger_read_on_a_power_event_runs_balanced() {
 
 #[test]
 fn a_resume_on_a_weak_charge_runs_balanced() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.start().unwrap();
     app.machine_mut().controller.inner.sent.clear();
     app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
@@ -282,7 +320,7 @@ fn a_resume_on_a_weak_charge_runs_balanced() {
 
 #[test]
 fn a_performance_click_reads_the_charger_first() {
-    let (mut app, _dir, _) = crate::app();
+    let (mut app, _dir, _) = step_down_app();
     app.start().unwrap();
     app.machine_mut().controller.inner.sent.clear();
     // Swapped to USB-C since the last poll.
@@ -296,7 +334,7 @@ fn a_performance_click_reads_the_charger_first() {
 
 #[test]
 fn a_refused_click_that_finds_a_weak_charger_sends_balanced() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.start().unwrap();
     app.machine_mut().controller.inner.sent.clear();
     // Swapped to USB-C since the last poll, while Performance runs.
@@ -312,7 +350,7 @@ fn a_refused_click_that_finds_a_weak_charger_sends_balanced() {
 
 #[test]
 fn a_refused_click_whose_charger_read_fails_sends_balanced() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.start().unwrap();
     app.machine_mut().controller.inner.sent.clear();
     app.machine_mut().controller.inner.charger = FakeCharger::Fails;
@@ -325,7 +363,7 @@ fn a_refused_click_whose_charger_read_fails_sends_balanced() {
 
 #[test]
 fn the_power_key_reads_the_charger_first() {
-    let (mut app, _dir, _) = performance_app();
+    let (mut app, _dir, _) = step_down_performance_app();
     app.start().unwrap();
     app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
 
@@ -343,7 +381,7 @@ fn the_polls_not_a_refused_click_send_what_runs_on_the_full_charger() {
     };
     // Out of range, as a hand edit could leave it: Custom is refused.
     config.custom.fan_rpm = Some(9000);
-    let (mut app, _dir, _) = crate::app_with(config);
+    let (mut app, _dir, _) = step_down_with(config);
     app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
     app.start().unwrap();
     app.machine_mut().controller.inner.sent.clear();
@@ -368,7 +406,7 @@ fn the_polls_not_a_refused_click_send_what_runs_on_the_full_charger() {
 
 #[test]
 fn a_full_read_at_a_click_does_not_end_a_weak_charge() {
-    let (mut app, _dir, _) = crate::app();
+    let (mut app, _dir, _) = step_down_app();
     app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
     app.start().unwrap();
     app.machine_mut().controller.inner.sent.clear();
@@ -392,7 +430,7 @@ fn a_full_read_at_a_click_does_not_end_a_weak_charge() {
 
 #[test]
 fn a_full_read_at_a_power_key_press_does_not_end_a_weak_charge() {
-    let (mut app, _dir, _) = crate::app();
+    let (mut app, _dir, _) = step_down_app();
     app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
     app.start().unwrap();
     app.machine_mut().controller.inner.sent.clear();
@@ -413,7 +451,7 @@ fn a_full_read_at_a_power_key_press_does_not_end_a_weak_charge() {
 /// An app started on the Razer charger, then swapped to USB-C with no poll
 /// since (ticket 257).
 fn swapped_to_usb_c(config: Config) -> (TestApp, TempDir) {
-    let (mut app, dir, _) = crate::app_with(config);
+    let (mut app, dir, _) = step_down_with(config);
     app.start().unwrap();
     app.machine_mut().controller.inner.sent.clear();
     app.machine_mut().controller.inner.charger = FakeCharger::UsbC;

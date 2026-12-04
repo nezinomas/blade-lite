@@ -1,6 +1,7 @@
 //! Whether the charger gives full power. A weak charge, such as a USB-C
-//! monitor that powers the laptop, runs only the battery presets, as Synapse
-//! does.
+//! monitor that powers the laptop, runs only the battery presets, as on
+//! battery (Synapse refuses Performance there too; this app runs it since
+//! ticket 307).
 
 use razer_device::DeviceError;
 use razer_proto::{Charger, ModelProfile};
