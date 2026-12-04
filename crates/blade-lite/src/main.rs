@@ -61,7 +61,7 @@ use crate::background::{
 };
 use crate::shell::{CONTROLLER_HELD, Laptop, Parts, REOPEN_GAP, Shell, reopen_controller};
 use crate::tray::Tray;
-use crate::tray_menu::{autostart_shown, on_tray};
+use crate::tray_menu::{autostart_shown, log_poll_after_menu, on_tray};
 
 slint::include_modules!();
 
@@ -687,6 +687,7 @@ fn poll(shell: &Rc<Shell>) -> Timer {
     let mut last: Option<(Instant, Instant)> = None;
     poll.start(TimerMode::Repeated, POLL_INTERVAL, move || {
         beat();
+        log_poll_after_menu();
         let between = ticking.take_steps();
         let began = Instant::now();
         ticking.tick();
