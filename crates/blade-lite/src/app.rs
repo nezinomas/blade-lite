@@ -153,7 +153,7 @@ pub struct Machine<C, D, R, K> {
 pub(super) const NOT_UNDERSTOOD: &str = "charger reply not understood: the battery presets run";
 
 /// What powers the laptop. Only the battery presets run on the battery or
-/// a weak charger, as Synapse does. The charger is read at start, after
+/// a weak charger (all but Custom on the Blade 18 since ticket 307). The charger is read at start, after
 /// each resume and power event, before a click or key asks for a preset
 /// not offered on battery, and on the polls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -976,10 +976,13 @@ where
         self.power != Power::Charger
     }
 
-    /// Whether only the battery presets run now, for the shell (ticket 258).
+    /// Whether a battery preset runs now in place of the saved one (on
+    /// battery or a weak charge), for the shell: that step down goes again
+    /// while Razer's software runs (ticket 258). A saved preset the battery
+    /// runs too, such as Performance since ticket 307, is no step down.
     #[must_use]
-    pub fn battery_presets_run(&self) -> bool {
-        self.battery_presets()
+    pub fn steps_down(&self) -> bool {
+        self.battery_presets() && self.running_preset() != self.config.preset
     }
 
     /// Whether the app takes the laptop to run on its battery now.

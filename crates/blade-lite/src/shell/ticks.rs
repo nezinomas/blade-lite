@@ -305,7 +305,8 @@ impl<P: Parts> Shell<P> {
     /// software came or went (ticket 288), so the laptop does not keep
     /// running another one (such as Custom on battery) until the next
     /// power event. Not while a resume waits, nor while Razer's software
-    /// runs unless the battery presets run (ticket 258) or a manual fan the
+    /// runs unless it steps down to a battery preset (ticket 258; not
+    /// Performance on battery, ticket 307) or a manual fan the
     /// window does not show may run (ticket 288), nor in the tick of a
     /// failed send or the one after it: the controller may still run it.
     /// A resend that works is quiet, so the error of the failed send stays
@@ -318,10 +319,10 @@ impl<P: Parts> Shell<P> {
     /// (ticket 163).
     fn resend_preset(self: &Rc<Self>) {
         let quiet = self.app.borrow().preset_failures() == self.preset_failures_seen.get();
-        // While Razer's software runs, only a battery preset goes again
-        // (ticket 258), or one that ends a manual fan, such as Custom with
-        // the fans on auto (ticket 288).
-        let battery = self.app.borrow().battery_presets_run();
+        // While Razer's software runs, only a step down to a battery preset
+        // goes again (ticket 258), or one that ends a manual fan, such as
+        // Custom with the fans on auto (ticket 288).
+        let battery = self.app.borrow().steps_down();
         let unshown = self.app.borrow().manual_fan_unshown();
         let allowed =
             self.heat_reads_allowed() || ((battery || unshown) && self.charger_reads_allowed());

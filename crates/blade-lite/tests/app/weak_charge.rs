@@ -1,5 +1,6 @@
 //! A weak charge, such as a USB-C monitor that powers the laptop, runs only
-//! the battery presets, as Synapse does.
+//! the battery presets: all but Custom on the Blade 18 since ticket 307.
+//! The step down is tested on `STEP_DOWN`, where Performance steps down.
 
 use blade_core::{Config, Preset};
 use platform::PowerEvent;
@@ -24,6 +25,41 @@ fn weak_performance_app() -> (TestApp, TempDir) {
     let (mut app, dir, _) = step_down_performance_app();
     app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
     (app, dir)
+}
+
+#[test]
+fn a_start_on_a_weak_charge_runs_a_saved_performance() {
+    let (mut app, _dir, _) = performance_app();
+    app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
+
+    app.start().unwrap();
+
+    assert!(ran(&app, PerfMode::Performance));
+    assert_eq!(app.running_preset(), Preset::Performance);
+}
+
+#[test]
+fn performance_runs_on_a_weak_charge_and_custom_is_refused() {
+    let (mut app, _dir, _) = crate::app();
+    app.machine_mut().controller.inner.charger = FakeCharger::UsbC;
+    app.start().unwrap();
+    app.machine_mut().controller.inner.sent.clear();
+
+    app.on_performance(PerformanceCommand::SetPreset(Preset::Performance))
+        .unwrap();
+    let custom = app.on_performance(PerformanceCommand::SetPreset(Preset::Custom));
+
+    assert_eq!(
+        sent(&app),
+        PerfMode::Performance.commands(&BLADE_18).unwrap()
+    );
+    assert!(matches!(
+        custom,
+        Err(AppError::NotOnBattery(Preset::Custom))
+    ));
+    let view = app.performance_view();
+    let enabled: Vec<bool> = view.presets.iter().map(|option| option.enabled).collect();
+    assert_eq!(enabled, [true, true, true, false]);
 }
 
 #[test]

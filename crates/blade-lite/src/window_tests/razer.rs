@@ -881,6 +881,40 @@ fn while_razer_software_runs_a_failed_battery_preset_is_sent_again() {
     );
 }
 
+/// Performance runs on battery on the Blade 18 (ticket 307): it is no step
+/// down, so while Razer's software runs its failed send is not sent again,
+/// as on AC (ticket 258's exception is for the step down only).
+#[test]
+fn while_razer_software_runs_a_failed_performance_on_battery_is_not_sent_again() {
+    let f = fixture(Config {
+        preset: Preset::Performance,
+        ..Config::default()
+    });
+    f.shell.programs().set(&[SYNAPSE]);
+    look(&f);
+    FAKE_ON_BATTERY.set(true);
+    super::sleep::power(&f, &[PowerEvent::OnBattery]);
+    f.shell.app().machine_mut().controller.inner.fails = true;
+    f.shell.act(|app| app.on_power(PowerEvent::Resumed));
+    f.shell.app().machine_mut().controller.inner.fails = false;
+    let before = f.shell.app().machine().controller.inner.sent.len();
+
+    let start = std::time::Instant::now();
+    for second in [0, 10, 20, 30] {
+        f.shell.tick_at(
+            start + Duration::from_secs(second),
+            std::time::SystemTime::now(),
+        );
+    }
+
+    let modes: Vec<_> = sent_since(&f, before)
+        .iter()
+        .filter(|c| c.id == 0x0D02)
+        .cloned()
+        .collect();
+    assert_eq!(modes, []);
+}
+
 #[test]
 fn while_razer_software_runs_the_full_charger_back_sends_nothing() {
     let f = fixture_on(

@@ -88,6 +88,8 @@ fn a_model_with_no_presets_has_no_next_one() {
 fn a_model_with_only_performance_has_no_next_one_on_battery() {
     let performance_only = ModelProfile {
         presets: &[PerfMode::Performance],
+        // Not a valid profile (its battery presets are not offered): only
+        // the key's step on battery is under test.
         battery_presets: &[PerfMode::Silent, PerfMode::Balanced],
         ..BLADE_18
     };

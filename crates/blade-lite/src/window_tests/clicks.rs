@@ -597,7 +597,7 @@ fn balanced_is_sent_at_quit_even_when_the_rate_put_back_fails() {
 
     f.shell.quit();
 
-    // On battery Balanced runs already; it is sent again all the same.
+    // On battery Performance runs (ticket 307); the quit sends Balanced.
     assert_eq!(
         sent_since(&f, before),
         PerfMode::Balanced.commands(&BLADE_18).unwrap()

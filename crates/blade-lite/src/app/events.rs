@@ -537,7 +537,7 @@ where
     /// Ends the full charger's wait once it stayed [`CHARGER_STEADY`] from
     /// the first tick that saw it (ticket 263, user pick A): the charger is
     /// read again, and a full read sends the preset that then runs, such as
-    /// Performance. A weak or failed read is a weak charge, as on a poll. A
+    /// Custom. A weak or failed read is a weak charge, as on a poll. A
     /// bounce ends the wait through the battery, so the next plug waits
     /// again. Returns whether the wait ended, so the windows show it.
     ///
@@ -613,7 +613,7 @@ where
     /// As [`follow_charger`](Self::follow_charger), but a weak charge
     /// never ends: only the step down goes, as while Razer's software runs
     /// (ticket 258, user pick A), where nothing in the background sends
-    /// Performance or Custom.
+    /// Custom.
     ///
     /// # Errors
     ///

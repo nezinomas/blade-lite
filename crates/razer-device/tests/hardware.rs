@@ -290,8 +290,9 @@ fn each_preset_is_set_and_read_back_and_the_old_one_restored() {
         })
         .collect();
 
-    // The modes read on AC may be Performance: off the full power charger
-    // now, the battery's own put-back goes instead (ticket 292).
+    // The modes read on AC may be Custom: off the full power charger now,
+    // the battery's own put-back goes instead (ticket 292), which keeps a
+    // battery preset as read (Performance too since ticket 307).
     let modes = match on_full_power(&mut device) {
         Ok(()) => before.clone(),
         Err(error) => {
@@ -905,8 +906,8 @@ fn refuse_manual_fans(modes: &[Vec<u8>]) {
     );
 }
 
-/// The mode writes that put back what the battery probe read before it
-/// sent Balanced (ticket 211): the replies as read when each zone holds one
+/// The mode writes that put back what the battery probe read before its
+/// send (Balanced, ticket 211; Performance, ticket 307): the replies as read when each zone holds one
 /// of the model's battery presets with fans auto, else Balanced with fans
 /// auto, as the app sends it on battery. So an unknown mode such as `06`,
 /// a preset the app never runs on battery, and manual fans (whose targets
@@ -1786,8 +1787,8 @@ fn load_test_asked() -> bool {
 }
 
 /// Refuses to run, sending no write, unless the laptop is on AC and on the
-/// model's full power charger, as the app needs for Performance or a manual
-/// Custom fan. Call it before the first write of such a test; each wait
+/// model's full power charger, as the app needs for Custom (Performance
+/// too before ticket 307; kept here as the stricter limit). Call it before the first write of such a test; each wait
 /// after it goes through [`rest_on_power`] (ticket 274).
 fn require_full_power<C: Clock>(device: &mut Device<HidTransport, C>) {
     if let Err(error) = on_full_power(device) {
@@ -2839,6 +2840,9 @@ fn preset_holds_on_battery(preset: razer_proto::PerfMode) {
     // A state it can't read is not sent to; a clean 06 is what it is for.
     let before = try_preset_args(&mut device)
         .unwrap_or_else(|error| panic!("modes not read ({error}): not run"));
+    // A mode write alone leaves a manual fan's target (ticket 291), and the
+    // put-back writes modes alone. A clean `06` reads with fans auto.
+    refuse_manual_fans(&before);
     let commands = preset.commands(&BLADE_18).unwrap();
 
     // From here on every step keeps its result, and the modes are put back

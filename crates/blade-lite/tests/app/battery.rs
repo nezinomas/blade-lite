@@ -70,6 +70,19 @@ fn on_battery_a_running_performance_stays() {
 }
 
 #[test]
+fn a_resume_on_battery_sends_a_saved_performance() {
+    let (mut app, _dir, _) = performance_app();
+    app.on_power(PowerEvent::OnBattery).unwrap();
+
+    app.on_power(PowerEvent::Resumed).unwrap();
+
+    assert_eq!(
+        sent(&app),
+        PerfMode::Performance.commands(&BLADE_18).unwrap()
+    );
+}
+
+#[test]
 fn custom_is_refused_on_battery() {
     let (mut app, _dir, path) = app();
     app.on_power(PowerEvent::OnBattery).unwrap();
