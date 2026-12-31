@@ -28,6 +28,34 @@ pub const BRIGHTNESS_READ_GAP: Duration = Duration::from_millis(250);
 /// ever.
 pub const BRIGHTNESS_HOLD_LIMIT: Duration = Duration::from_secs(30);
 
+/// One [`POWER_KEY_PAUSE`] for every way a step is asked (the key reports
+/// and the Ctrl + Alt + Shift + Enter shortcut), so one press that two of
+/// them see steps once.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct StepPause {
+    last: Option<Instant>,
+}
+
+impl StepPause {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { last: None }
+    }
+
+    /// True, and noted, if no step went in the last [`POWER_KEY_PAUSE`].
+    /// A step dropped does not start the pause again.
+    pub fn allows(&mut self, now: Instant) -> bool {
+        if self
+            .last
+            .is_some_and(|last| now.saturating_duration_since(last) < POWER_KEY_PAUSE)
+        {
+            return false;
+        }
+        self.last = Some(now);
+        true
+    }
+}
+
 /// The preset after `running` in the model's presets, wrapping round. On
 /// battery only the presets offered there count. Custom is never stepped
 /// to, since it may hold a manual fan speed; from Custom the first preset

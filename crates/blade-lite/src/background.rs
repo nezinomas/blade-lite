@@ -1,5 +1,6 @@
 //! Threads that wait for the world outside the app: a second start, a
-//! `--quit` start, the touchpad, the power-mode key and the power source.
+//! `--quit` start, the touchpad, the power-mode key and its shortcut, and
+//! the power source.
 
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,7 +8,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use blade_core::TOUCHPAD_KEY;
+use blade_core::{StepPause, TOUCHPAD_KEY};
 use blade_lite::{
     HidKeyOpener, KeyEvent, KeyReaderLoop, LOOK_GAP, STALL, Watchdog, WindowsFnKeys, report,
     step_on_presses,
@@ -205,12 +206,14 @@ fn wait_for_quiet_change(watch: &RegistryWatch) -> std::io::Result<bool> {
 
 /// Steps the preset each time the power-mode key is pressed, and reads the
 /// keyboard brightness while Fn is held and as it comes up, from a thread that reads the
-/// keyboard's key reports (no keyboard hook). Nothing if the model has no
-/// key.
+/// keyboard's key reports (no keyboard hook). Ctrl + Alt + Shift + Enter
+/// steps it too ([`follow_the_power_shortcut`]). Nothing if the model has
+/// no key.
 pub fn follow_the_power_key() {
     let Some(key) = BLADE_18.power_key else {
         return;
     };
+    follow_the_power_shortcut();
     spawn_part("power-mode key", move || {
         let mut reader = KeyReaderLoop::new(key);
         let mut opener = HidKeyOpener(&BLADE_18);
@@ -224,6 +227,20 @@ pub fn follow_the_power_key() {
             report,
         ) {
             std::thread::sleep(pause);
+        }
+    });
+}
+
+/// Steps the preset at each Ctrl + Alt + Shift + Enter, from any keyboard,
+/// as the power-mode key does, so an external keyboard can step it with
+/// the lid closed (ticket 312). A refused shortcut (such as one another
+/// app has) is logged, and the app runs on without it.
+fn follow_the_power_shortcut() {
+    spawn_part("power-mode shortcut", || {
+        if let Err(error) = platform::follow_power_shortcut(step_the_preset) {
+            report(&format!(
+                "Ctrl + Alt + Shift + Enter can't step the power mode: {error}"
+            ));
         }
     });
 }
@@ -260,10 +277,34 @@ fn follow_the_brightness_keys(fn_up: bool) -> bool {
     .is_ok()
 }
 
-/// Steps the preset on the event-loop thread. False once the app is
-/// quitting.
+/// The pause between steps, shared by the power-mode key and the shortcut.
+static STEP_PAUSE: Mutex<StepPause> = Mutex::new(StepPause::new());
+
+/// Whether a step waits on the event loop.
+static STEP_WAITS: AtomicBool = AtomicBool::new(false);
+
+/// Whether a step may go to the event loop now: none waits there (so at
+/// most one waits behind a held-up loop or a running step), and none went
+/// in the last [`blade_core::POWER_KEY_PAUSE`] (Fn + numpad Enter with
+/// Ctrl, Alt and Shift held reaches both the key reader and the shortcut,
+/// and must step once). Noted as waiting when true. A poisoned pause (a
+/// bug) steps nothing.
+fn step_may_go(waits: &AtomicBool, pause: &Mutex<StepPause>, now: Instant) -> bool {
+    if waits.load(Ordering::Acquire) || !pause.lock().is_ok_and(|mut pause| pause.allows(now)) {
+        return false;
+    }
+    waits.store(true, Ordering::Release);
+    true
+}
+
+/// Steps the preset on the event-loop thread, if [`step_may_go`]. False
+/// once the app is quitting.
 fn step_the_preset() -> bool {
+    if !step_may_go(&STEP_WAITS, &STEP_PAUSE, Instant::now()) {
+        return true;
+    }
     slint::invoke_from_event_loop(|| {
+        STEP_WAITS.store(false, Ordering::Release);
         let Some(shell) = SHELL.with(|cell| cell.borrow().clone()) else {
             return;
         };
@@ -415,9 +456,34 @@ fn follow_power_now() {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::AtomicBool;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Instant;
 
-    use super::{newly_unknown, stall_text};
+    use blade_core::{POWER_KEY_PAUSE, StepPause};
+
+    use super::{newly_unknown, stall_text, step_may_go};
+
+    #[test]
+    fn a_press_seen_by_the_key_and_the_shortcut_steps_once() {
+        let (waits, pause) = (AtomicBool::new(false), Mutex::new(StepPause::new()));
+        let now = Instant::now();
+
+        assert!(step_may_go(&waits, &pause, now));
+        waits.store(false, Ordering::Release);
+        assert!(!step_may_go(&waits, &pause, now));
+    }
+
+    #[test]
+    fn no_step_goes_while_one_waits_on_the_event_loop() {
+        let (waits, pause) = (AtomicBool::new(false), Mutex::new(StepPause::new()));
+        let now = Instant::now();
+
+        assert!(step_may_go(&waits, &pause, now));
+        assert!(!step_may_go(&waits, &pause, now + POWER_KEY_PAUSE));
+        waits.store(false, Ordering::Release);
+        assert!(step_may_go(&waits, &pause, now + POWER_KEY_PAUSE));
+    }
 
     #[test]
     fn the_stall_text_says_the_fans_may_stay_in_one_clean_paragraph() {
