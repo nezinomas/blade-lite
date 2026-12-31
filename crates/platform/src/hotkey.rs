@@ -1,4 +1,4 @@
-//! The power-mode shortcut, Ctrl + Alt + Enter, with `RegisterHotKey`: no
+//! The power-mode shortcut, Ctrl + Alt + Shift + Enter, with `RegisterHotKey`: no
 //! keyboard hook. Windows gives the keys to the app, not to the window in
 //! front.
 
@@ -6,14 +6,14 @@ use std::io;
 use std::ptr::null_mut;
 
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey, VK_RETURN,
+    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, UnregisterHotKey, VK_RETURN,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
 
 /// The shortcut's id, unique in this thread.
 const POWER_SHORTCUT: i32 = 1;
 
-/// Takes Ctrl + Alt + Enter (either Enter) for the calling thread and calls
+/// Takes Ctrl + Alt + Shift + Enter (either Enter) for the calling thread and calls
 /// `on_press` at each press, until it returns false. A held key gives one
 /// press (`MOD_NOREPEAT`). Blocks: run it on a thread of its own.
 ///
@@ -27,7 +27,7 @@ pub fn follow_power_shortcut(mut on_press: impl FnMut() -> bool) -> io::Result<(
         RegisterHotKey(
             null_mut(),
             POWER_SHORTCUT,
-            MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
+            MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT,
             u32::from(VK_RETURN),
         )
     };
@@ -67,9 +67,25 @@ fn is_press(message: u32, id: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use windows_sys::Win32::UI::WindowsAndMessaging::WM_KEYDOWN;
+    use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        PostQuitMessage, PostThreadMessageW, WM_KEYDOWN,
+    };
 
     use super::*;
+
+    /// Posts a shortcut message with `id` to this thread's queue, as
+    /// Windows does for a press. No shortcut is taken.
+    fn post_press(id: usize) {
+        // SAFETY: takes plain values; the queue is this thread's own.
+        let posted = unsafe { PostThreadMessageW(GetCurrentThreadId(), WM_HOTKEY, id, 0) };
+        assert_ne!(posted, 0);
+    }
+
+    fn post_quit() {
+        // SAFETY: takes an exit code by value.
+        unsafe { PostQuitMessage(0) };
+    }
 
     #[test]
     fn the_shortcut_message_is_a_press() {
@@ -80,5 +96,40 @@ mod tests {
     fn another_id_or_message_is_not() {
         assert!(!is_press(WM_HOTKEY, 2));
         assert!(!is_press(WM_KEYDOWN, 1));
+    }
+
+    #[test]
+    fn each_press_of_the_shortcut_is_called_until_a_quit() {
+        post_press(1);
+        post_press(2);
+        post_press(1);
+        post_quit();
+        let mut presses = 0;
+
+        let read = read_presses(&mut || {
+            presses += 1;
+            true
+        });
+
+        assert!(read.is_ok());
+        assert_eq!(presses, 2);
+    }
+
+    #[test]
+    fn a_false_from_the_press_ends_the_reads() {
+        post_press(1);
+        post_press(1);
+        post_quit();
+        let mut presses = 0;
+
+        let read = read_presses(&mut || {
+            presses += 1;
+            false
+        });
+
+        assert!(read.is_ok());
+        assert_eq!(presses, 1);
+        // The reads stopped before the second press: drain it and the quit.
+        assert!(read_presses(&mut || true).is_ok());
     }
 }

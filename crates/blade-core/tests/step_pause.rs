@@ -9,7 +9,7 @@ fn a_first_step_goes() {
 
 #[test]
 fn a_second_step_inside_the_pause_is_dropped() {
-    // Fn + numpad Enter with Ctrl and Alt held is seen by both the key
+    // Fn + numpad Enter with Ctrl, Alt and Shift held is seen by both the key
     // reports and the shortcut: one press, one step.
     let mut pause = StepPause::new();
     let now = Instant::now();
