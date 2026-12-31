@@ -722,14 +722,31 @@ fn a_laptop_screen_that_is_off_shows_a_note_and_no_error() {
     assert_eq!(window.get_error(), "");
     assert_eq!(
         window.get_rate_note(),
-        "Laptop screen is off, such as with the lid closed"
+        "Laptop screen is off or not found, such as with the lid closed"
     );
     for rates in [window.get_rates(), f.shell.flyout().get_rates()] {
         assert_eq!(rates.row_count(), 0);
     }
     assert!(!window.get_rates_enabled());
     assert!(!f.shell.flyout().get_rates_enabled());
-    assert_eq!(window.get_native_note(), "Unknown");
+    assert_eq!(
+        window.get_native_note(),
+        "Unknown while the laptop screen is off"
+    );
+}
+
+#[test]
+fn a_native_mode_click_sends_nothing_while_the_laptop_screen_is_off() {
+    let f = fixture(Config::default());
+    f.shell.app().machine_mut().displays.0.technology = OutputTechnology::External;
+    f.shell.refresh(None);
+    let before = sent_count(&f);
+
+    click(&f.shell.window(), Button, "1920 × 1200, up to 440 Hz");
+
+    assert_eq!(sent_since(&f, before), []);
+    assert_eq!(f.shell.app().machine().displays.0.current.hz, 240);
+    assert_eq!(f.shell.window().get_error(), "");
 }
 
 #[test]
@@ -3862,6 +3879,35 @@ fn the_rates_follow_a_display_change_at_the_next_poll_with_no_controller_read() 
 
     assert_eq!(has_120(&f), [false, false], "{:?}", shown_rates(&f));
     assert_eq!(native_reads(&f), natives);
+}
+
+#[test]
+fn a_lid_closed_and_opened_shows_the_note_then_the_rates_at_the_polls() {
+    // Ticket 310: the panel leaves Windows' active displays and comes back.
+    let start = Instant::now();
+    let f = polled_window(start);
+    let set_technology =
+        |technology| f.shell.app().machine_mut().displays.0.technology = technology;
+
+    set_technology(OutputTechnology::External);
+    f.shell
+        .tick_at(start + Duration::from_secs(2), SystemTime::now());
+
+    assert_eq!(shown_rates(&f), [Vec::<String>::new(), Vec::new()]);
+    assert!(
+        f.shell
+            .window()
+            .get_rate_note()
+            .starts_with("Laptop screen is off")
+    );
+
+    set_technology(OutputTechnology::Internal);
+    f.shell
+        .tick_at(start + Duration::from_secs(4), SystemTime::now());
+
+    assert!(shown_rates(&f)[0].contains(&"240 Hz".to_string()));
+    assert_eq!(f.shell.window().get_rate_note(), "");
+    assert_eq!(f.shell.window().get_error(), "");
 }
 
 #[test]

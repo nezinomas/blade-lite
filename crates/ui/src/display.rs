@@ -86,10 +86,10 @@ impl DisplayView {
         Self {
             rates: Vec::new(),
             rates_enabled: false,
-            rate_note: "Laptop screen is off, such as with the lid closed".into(),
+            rate_note: "Laptop screen is off or not found, such as with the lid closed".into(),
             sixty_hz_on_battery,
             native_modes: native_options(model, None),
-            native_note: "Unknown".into(),
+            native_note: "Unknown while the laptop screen is off".into(),
             restart_infobar: false,
         }
     }
