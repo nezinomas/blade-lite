@@ -158,6 +158,16 @@ fn a_failed_read_after_a_difference_keeps_the_difference() {
 }
 
 #[test]
+fn a_failed_first_read_is_an_error_not_a_match() {
+    let mut replies = Replies(|_| None, Vec::new());
+
+    assert!(matches!(
+        preset_differs(&silent(), &BLADE_18, &mut replies),
+        Err(DeviceError::Busy)
+    ));
+}
+
+#[test]
 fn a_manual_fan_is_read_in_any_zone() {
     let mut one = Replies(
         |zone| {

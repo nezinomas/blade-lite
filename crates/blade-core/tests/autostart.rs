@@ -16,12 +16,13 @@ const COMMAND: &str = r#""C:\Apps\Blade Lite\blade-lite.exe" --tray"#;
 const OTHER: &str = r#""D:\rust\synapse\target\debug\blade-lite.exe" --tray"#;
 
 /// Text and binary values by key and name. A broken registry fails every
-/// call.
+/// call; one with `bytes_broken` fails only the binary reads.
 #[derive(Default)]
 struct FakeRegistry {
     values: HashMap<(String, String), String>,
     bytes: HashMap<(String, String), Vec<u8>>,
     broken: bool,
+    bytes_broken: bool,
 }
 
 impl FakeRegistry {
@@ -89,6 +90,9 @@ impl UserStrings for FakeRegistry {
 impl UserBytes for FakeRegistry {
     fn read_user_bytes(&self, key: &str, name: &str) -> io::Result<Vec<u8>> {
         self.check()?;
+        if self.bytes_broken {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         self.bytes
             .get(&(key.to_owned(), name.to_owned()))
             .cloned()
@@ -174,6 +178,19 @@ fn a_broken_registry_is_an_error_not_a_guess() {
     ));
     assert!(matches!(
         set_autostart(true, &mut registry, exe()),
+        Err(AutostartError::Registry(_))
+    ));
+}
+
+#[test]
+fn a_task_manager_flag_that_cannot_be_read_is_an_error_not_on() {
+    let registry = FakeRegistry {
+        bytes_broken: true,
+        ..FakeRegistry::with_run_value(COMMAND)
+    };
+
+    assert!(matches!(
+        autostart(&registry, exe()),
         Err(AutostartError::Registry(_))
     ));
 }

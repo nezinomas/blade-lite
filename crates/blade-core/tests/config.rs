@@ -77,6 +77,16 @@ fn sixty_hz_on_battery_is_off_by_default() {
 }
 
 #[test]
+fn a_config_that_cannot_be_read_is_an_error_not_the_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(FILE);
+    // A folder in the config's place exists but can't be read as a file.
+    fs::create_dir(&path).unwrap();
+
+    assert!(matches!(Config::load(&path), Err(ConfigError::Io(_))));
+}
+
+#[test]
 fn missing_keys_get_the_defaults() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(FILE);
