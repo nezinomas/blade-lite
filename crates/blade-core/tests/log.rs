@@ -1,4 +1,5 @@
-use std::fs;
+use std::fs::{self, File, OpenOptions};
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -15,6 +16,30 @@ fn read(path: &Path) -> String {
 
 fn old(path: &Path, n: usize) -> PathBuf {
     path.with_extension(format!("log.{n}"))
+}
+
+/// Holds `path` open as another program might: others may read and write
+/// it, but not delete or move it.
+fn hold(path: &Path) -> File {
+    const FILE_SHARE_READ_WRITE: u32 = 1 | 2;
+    OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ_WRITE)
+        .open(path)
+        .unwrap()
+}
+
+/// Writes "aaaa" then "bbbb" to a log of one-line files kept `files` deep,
+/// with the log held open after the first line, and gives its text.
+fn write_two_while_held(files: usize) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("blade-lite.log");
+    let line_len = log_line(at(), "aaaa").len() as u64;
+    let log = Log::with_limits(path.clone(), line_len, files);
+    log.write(at(), "aaaa").unwrap();
+    let _held = hold(&path);
+    log.write(at(), "bbbb").unwrap();
+    read(&path)
 }
 
 #[test]
@@ -149,6 +174,15 @@ fn a_century_that_is_not_a_leap_year_is_dated_right() {
 }
 
 #[test]
+fn the_leap_day_of_a_fourth_century_is_dated_right() {
+    // 2000-02-29 12:00:00 UTC: the last day of a 400-year cycle.
+    let leap = SystemTime::UNIX_EPOCH + Duration::from_hours(264_396);
+    assert_eq!(log_line(leap, "x"), "2000-02-29 12:00:00Z x\n");
+    let next = leap + Duration::from_hours(24);
+    assert_eq!(log_line(next, "x"), "2000-03-01 12:00:00Z x\n");
+}
+
+#[test]
 fn the_last_second_of_a_year_is_dated_right() {
     // 2026-12-31 23:59:59 UTC.
     let end = SystemTime::UNIX_EPOCH + Duration::from_secs(1_798_761_599);
@@ -175,6 +209,20 @@ fn a_roll_that_fails_starts_the_file_again_with_a_note() {
     assert!(!text.contains("aaaa"), "{text}");
     assert!(text.contains("the log could not be rolled"), "{text}");
     assert!(text.ends_with(&log_line(at(), "bbbb")), "{text}");
+}
+
+#[test]
+fn a_one_file_log_that_cannot_be_removed_is_a_failed_roll() {
+    let text = write_two_while_held(1);
+    assert!(text.contains("the log could not be rolled"), "{text}");
+    assert!(!text.contains("aaaa"), "{text}");
+}
+
+#[test]
+fn a_log_that_cannot_be_moved_aside_is_a_failed_roll() {
+    let text = write_two_while_held(2);
+    assert!(text.contains("the log could not be rolled"), "{text}");
+    assert!(!text.contains("aaaa"), "{text}");
 }
 
 #[test]

@@ -8,6 +8,12 @@ use ui::{FAN_GUARD_COOL_HOLD, FAN_GUARD_CPU_UNREAD_HOLD, FAN_GUARD_WAKE_HOLD, Fa
 const SECOND: Duration = Duration::from_secs(1);
 /// A hot spell long enough for any test.
 const HOT_TIME: Duration = Duration::from_secs(30);
+/// The highest heat believed, as `HEAT_MAX` in `popup.rs`. The tests sit on
+/// the limit only while the two match.
+const HEAT_MAX: u32 = 125;
+/// The longest time between two readings that is no gap, as `HEAT_GAP` in
+/// `popup.rs`.
+const HEAT_GAP: Duration = Duration::from_secs(30);
 
 /// Feeds a reading every second for `time`, and returns each change.
 fn feed(
@@ -241,6 +247,18 @@ fn a_gap_in_the_readings_starts_the_unread_hold_again() {
     assert!(changes.is_empty(), "{changes:?}");
 }
 
+/// Failed CPU reads exactly [`HEAT_GAP`] apart are no gap: the unread time
+/// runs on.
+#[test]
+fn failed_cpu_reads_at_the_longest_gap_still_count_as_unread() {
+    let mut guard = FanGuard::default();
+    let start = Instant::now();
+    assert_eq!(guard.note(None, None, start), None);
+
+    let later = start + HEAT_GAP;
+    assert_eq!(guard.note(None, None, later), Some(true));
+}
+
 /// While the app may not read the controller (a resume waits, or Razer's
 /// software runs), a CPU not read is not a read that failed.
 #[test]
@@ -348,6 +366,46 @@ fn a_gpu_reading_past_any_real_heat_counts_as_a_failed_read() {
     assert!(guard.on());
 }
 
+/// A GPU read once at the highest heat believed, then asleep, holds the
+/// guard on only while that reading is recent, not for the cool hold.
+#[test]
+fn a_gpu_reading_at_the_highest_real_heat_is_no_failed_read() {
+    let mut guard = FanGuard::default();
+    let (now, _) = feed(&mut guard, Instant::now(), HOT_TIME, Some(96), None);
+    let (now, _) = feed(&mut guard, now, 50 * SECOND, Some(60), None);
+    assert_eq!(guard.note(Some(60), Some(HEAT_MAX), now), None);
+    let (_, changes) = feed(
+        &mut guard,
+        now + SECOND,
+        HEAT_GAP + 5 * SECOND,
+        Some(60),
+        None,
+    );
+    assert_eq!(changes, [false]);
+}
+
+/// A failed GPU read holds the guard on for the cool hold and no longer.
+#[test]
+fn a_failed_gpu_read_holds_it_on_for_exactly_the_cool_hold() {
+    let mut guard = FanGuard::default();
+    let (now, _) = feed(&mut guard, Instant::now(), HOT_TIME, Some(96), None);
+    guard.gpu_failed(true);
+    let (now, _) = feed(&mut guard, now, 2 * FAN_GUARD_COOL_HOLD, Some(60), None);
+    assert!(guard.on());
+    // The last failed read was a second before `now`.
+    guard.gpu_failed(false);
+    let (now, changes) = feed(
+        &mut guard,
+        now,
+        FAN_GUARD_COOL_HOLD.saturating_sub(2 * SECOND),
+        Some(60),
+        None,
+    );
+    assert!(changes.is_empty(), "{changes:?}");
+
+    assert_eq!(guard.note(Some(60), None, now), Some(false));
+}
+
 #[test]
 fn it_says_when_only_failed_gpu_reads_hold_it_on() {
     let mut guard = FanGuard::default();
@@ -384,6 +442,48 @@ fn it_is_not_held_by_a_gpu_fault_while_off() {
     feed(&mut guard, Instant::now(), HOT_TIME, Some(60), None);
     assert!(!guard.on());
     assert!(!guard.held_by_gpu_fault());
+}
+
+/// A guard on from a hot CPU, whose first cool reading is at the returned
+/// time, with the next readings `gap` and `gap` + 1 s later.
+fn cool_after_a_gap(gap: Duration) -> (FanGuard, Instant) {
+    let mut guard = FanGuard::default();
+    let (now, _) = feed(&mut guard, Instant::now(), HOT_TIME, Some(96), None);
+    assert_eq!(guard.note(Some(60), None, now), None);
+    let (_, changes) = feed(&mut guard, now + gap, SECOND, Some(60), None);
+    assert!(changes.is_empty(), "{changes:?}");
+    (guard, now)
+}
+
+/// Cool readings exactly [`HEAT_GAP`] apart are no gap: the cool hold runs
+/// from the first.
+#[test]
+fn cool_readings_at_the_longest_gap_keep_the_cool_hold() {
+    let (mut guard, cool) = cool_after_a_gap(HEAT_GAP);
+    let (_, changes) = feed(
+        &mut guard,
+        cool + HEAT_GAP + 2 * SECOND,
+        FAN_GUARD_COOL_HOLD.saturating_sub(HEAT_GAP + 2 * SECOND),
+        Some(60),
+        None,
+    );
+    assert_eq!(changes, [false]);
+}
+
+/// Cool readings more than [`HEAT_GAP`] apart start the cool hold again.
+#[test]
+fn cool_readings_past_the_longest_gap_start_the_cool_hold_again() {
+    let gap = HEAT_GAP + SECOND;
+    let (mut guard, cool) = cool_after_a_gap(gap);
+    let (now, changes) = feed(
+        &mut guard,
+        cool + gap + 2 * SECOND,
+        FAN_GUARD_COOL_HOLD.saturating_sub(3 * SECOND),
+        Some(60),
+        None,
+    );
+    assert!(changes.is_empty(), "{changes:?}");
+    assert_eq!(guard.note(Some(60), None, now), Some(false));
 }
 
 /// A guard on from a hot CPU, then told of a long sleep (ticket 172).
