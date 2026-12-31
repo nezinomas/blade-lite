@@ -2,7 +2,7 @@
 
 mod common;
 
-use blade_core::{DisplayError, RefreshRate, refresh_rates, set_refresh_rate};
+use blade_core::{DisplayError, RefreshRate, panel_inactive, refresh_rates, set_refresh_rate};
 use common::{FakeDisplays, mode, monitor, panel};
 use platform::ModeLife;
 
@@ -128,4 +128,18 @@ fn setting_a_rate_without_the_panel_is_an_error() {
         Err(DisplayError::NoInternalPanel)
     ));
     assert_eq!(api.set, []);
+}
+
+#[test]
+fn the_panel_is_inactive_only_when_no_display_counts_as_it() {
+    let mut two = panel(mode(1920, 1200, 60));
+    two.name = r"\\.\DISPLAY9".to_string();
+
+    assert!(panel_inactive(&FakeDisplays::new(Some(vec![monitor()]))));
+    assert!(panel_inactive(&FakeDisplays::new(Some(vec![]))));
+    let only_panel = FakeDisplays::new(Some(vec![panel(mode(3840, 2400, 240))]));
+    assert!(!panel_inactive(&only_panel));
+    let two_panels = FakeDisplays::new(Some(vec![panel(mode(3840, 2400, 240)), two]));
+    assert!(!panel_inactive(&two_panels));
+    assert!(!panel_inactive(&FakeDisplays::new(None)));
 }

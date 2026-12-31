@@ -78,6 +78,22 @@ impl DisplayView {
         }
     }
 
+    /// The group while the laptop's own panel is no active display, such as
+    /// with the lid closed: no rate to pick, and the native mode unknown, as
+    /// whether the panel runs it can't be read (ticket 310).
+    #[must_use]
+    pub fn panel_off(model: &ModelProfile, sixty_hz_on_battery: bool) -> Self {
+        Self {
+            rates: Vec::new(),
+            rates_enabled: false,
+            rate_note: "Laptop screen is off or not found, such as with the lid closed".into(),
+            sixty_hz_on_battery,
+            native_modes: native_options(model, None),
+            native_note: "Unknown while the laptop screen is off".into(),
+            restart_infobar: false,
+        }
+    }
+
     /// The command for the rate button at `index`, unless it changes nothing.
     #[must_use]
     pub fn pick_rate(&self, index: usize) -> Option<DisplayCommand> {
