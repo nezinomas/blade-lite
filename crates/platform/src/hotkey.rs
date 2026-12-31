@@ -1,6 +1,6 @@
-//! The power-mode shortcut, Ctrl + Alt + Shift + Enter, with `RegisterHotKey`: no
-//! keyboard hook. Windows gives the keys to the app, not to the window in
-//! front.
+//! The power-mode shortcut, Ctrl + Alt + Shift + Enter, with
+//! `RegisterHotKey`: no keyboard hook. Windows gives the keys to the app,
+//! not to the window in front.
 
 use std::io;
 use std::ptr::null_mut;
@@ -75,7 +75,9 @@ mod tests {
     use super::*;
 
     /// Posts a shortcut message with `id` to this thread's queue, as
-    /// Windows does for a press. No shortcut is taken.
+    /// Windows does for a press. No shortcut is taken. The test thread
+    /// gets a queue at its first user32 call; with one test thread all
+    /// tests share it, so each test reads all it posts, up to its quit.
     fn post_press(id: usize) {
         // SAFETY: takes plain values; the queue is this thread's own.
         let posted = unsafe { PostThreadMessageW(GetCurrentThreadId(), WM_HOTKEY, id, 0) };

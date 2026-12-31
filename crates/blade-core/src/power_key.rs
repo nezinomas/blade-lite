@@ -29,8 +29,8 @@ pub const BRIGHTNESS_READ_GAP: Duration = Duration::from_millis(250);
 pub const BRIGHTNESS_HOLD_LIMIT: Duration = Duration::from_secs(30);
 
 /// One [`POWER_KEY_PAUSE`] for every way a step is asked (the key reports
-/// and the Ctrl + Alt + Shift + Enter shortcut), so one press that two of them see
-/// steps once.
+/// and the Ctrl + Alt + Shift + Enter shortcut), so one press that two of
+/// them see steps once.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct StepPause {
     last: Option<Instant>,
