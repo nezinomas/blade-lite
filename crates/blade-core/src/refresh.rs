@@ -49,6 +49,19 @@ pub fn refresh_rates(api: &impl DisplayApi) -> Result<Vec<RefreshRate>, DisplayE
     Ok(rates_at_current_resolution(panel))
 }
 
+/// Whether Windows lists the displays and none of them is the laptop's own
+/// panel, such as with the lid closed and a monitor in use: the panel is
+/// then no active display. `false` if the list can't be read, or two
+/// displays count as the panel (ticket 310).
+#[must_use]
+pub fn panel_inactive(api: &impl DisplayApi) -> bool {
+    api.displays().is_ok_and(|displays| {
+        !displays
+            .iter()
+            .any(|display| display.technology == OutputTechnology::Internal)
+    })
+}
+
 /// The panel's current rate.
 ///
 /// # Errors

@@ -179,3 +179,22 @@ fn changing_native_mode_shows_the_restart_infobar() {
     assert!(view.restart_infobar);
     assert_eq!(view.native_note, "1920 × 1200 after restart");
 }
+
+#[test]
+fn a_screen_that_is_off_shows_a_note_and_no_rate() {
+    let view = DisplayView::panel_off(&BLADE_18, true);
+
+    assert_eq!(view.rates, []);
+    assert!(!view.rates_enabled);
+    assert_eq!(
+        view.rate_note,
+        "Laptop screen is off, such as with the lid closed"
+    );
+    assert!(view.sixty_hz_on_battery);
+    assert_eq!(view.native_modes.len(), BLADE_18.native_modes.len());
+    assert!(view.native_modes.iter().all(|option| !option.selected));
+    assert_eq!(view.native_note, "Unknown");
+    assert!(!view.restart_infobar);
+    assert_eq!(view.pick_rate(0), None);
+    assert_eq!(view.pick_native_mode(0), None);
+}
