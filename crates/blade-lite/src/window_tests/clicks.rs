@@ -7,7 +7,7 @@ use blade_core::{Config, Preset};
 use blade_lite::Rect;
 use i_slint_backend_testing::AccessibleRole::{Button, Slider, Switch, TextInput};
 use i_slint_backend_testing::{ElementHandle, ElementRoot};
-use platform::{Key, PowerEvent};
+use platform::{Key, OutputTechnology, PowerEvent};
 use razer_proto::{BLADE_18, Celsius, Charger, Command, PerfMode, Rgb, static_colour};
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::winit_030::winit::event::WindowEvent as WinitEvent;
@@ -707,6 +707,29 @@ fn a_native_mode_the_model_lacks_shows_the_rates_unknown_and_the_error() {
     assert_eq!(f.shell.window().get_native_note(), "Unknown");
     let error = f.shell.window().get_error();
     assert!(error.contains("native mode the model lacks"), "{error}");
+}
+
+#[test]
+fn a_laptop_screen_that_is_off_shows_a_note_and_no_error() {
+    // The lid closed with a monitor in use: Windows lists no active display
+    // that is the laptop's own panel (ticket 310).
+    let f = fixture(Config::default());
+    f.shell.app().machine_mut().displays.0.technology = OutputTechnology::External;
+
+    f.shell.refresh(None);
+
+    let window = f.shell.window();
+    assert_eq!(window.get_error(), "");
+    assert_eq!(
+        window.get_rate_note(),
+        "Laptop screen is off, such as with the lid closed"
+    );
+    for rates in [window.get_rates(), f.shell.flyout().get_rates()] {
+        assert_eq!(rates.row_count(), 0);
+    }
+    assert!(!window.get_rates_enabled());
+    assert!(!f.shell.flyout().get_rates_enabled());
+    assert_eq!(window.get_native_note(), "Unknown");
 }
 
 #[test]

@@ -1,9 +1,9 @@
 //! The views the windows show, built from the app's state.
 
 use blade_core::{
-    ApplyError, Controller, ControllerReadings, Preset, Query, Readings, chosen_native_mode,
-    current_rate, native_mode_state, read_controller, read_temperatures, refresh_rates,
-    touchpad_on,
+    ApplyError, Controller, ControllerReadings, DisplayError, Preset, Query, Readings,
+    chosen_native_mode, current_rate, native_mode_state, panel_inactive, read_controller,
+    read_temperatures, refresh_rates, touchpad_on,
 };
 use platform::{DisplayApi, KeyInjector, Registry};
 use razer_proto::{Brightness, Celsius, NativeMode};
@@ -122,11 +122,21 @@ where
         self.display_view_with(self.native_mode)
     }
 
+    /// A panel that is no active display, such as with the lid closed,
+    /// shows a note, not an error (ticket 310). Two displays that count as
+    /// the panel stay an error.
     fn display_view_with(&self, chosen: Option<NativeMode>) -> Result<DisplayView, AppError> {
         let displays = &self.machine.displays;
+        let offered = match refresh_rates(displays) {
+            Err(DisplayError::NoInternalPanel) if panel_inactive(displays) => {
+                let sixty_hz = self.config.sixty_hz_on_battery;
+                return Ok(DisplayView::panel_off(self.model, sixty_hz));
+            }
+            offered => offered?,
+        };
         Ok(DisplayView::new(&DisplayState {
             model: self.model,
-            offered: refresh_rates(displays)?,
+            offered,
             current: current_rate(displays)?,
             native: chosen
                 .map(|chosen| native_mode_state(chosen, self.model, displays))
