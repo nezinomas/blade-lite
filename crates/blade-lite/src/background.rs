@@ -1,5 +1,6 @@
 //! Threads that wait for the world outside the app: a second start, a
-//! `--quit` start, the touchpad, the power-mode key and the power source.
+//! `--quit` start, the touchpad, the power-mode key and its shortcut, and
+//! the power source.
 
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,7 +8,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use blade_core::TOUCHPAD_KEY;
+use blade_core::{StepPause, TOUCHPAD_KEY};
 use blade_lite::{
     HidKeyOpener, KeyEvent, KeyReaderLoop, LOOK_GAP, STALL, Watchdog, WindowsFnKeys, report,
     step_on_presses,
@@ -205,12 +206,13 @@ fn wait_for_quiet_change(watch: &RegistryWatch) -> std::io::Result<bool> {
 
 /// Steps the preset each time the power-mode key is pressed, and reads the
 /// keyboard brightness while Fn is held and as it comes up, from a thread that reads the
-/// keyboard's key reports (no keyboard hook). Nothing if the model has no
-/// key.
+/// keyboard's key reports (no keyboard hook). Ctrl + Alt + Enter steps it
+/// too ([`follow_the_power_shortcut`]). Nothing if the model has no key.
 pub fn follow_the_power_key() {
     let Some(key) = BLADE_18.power_key else {
         return;
     };
+    follow_the_power_shortcut();
     spawn_part("power-mode key", move || {
         let mut reader = KeyReaderLoop::new(key);
         let mut opener = HidKeyOpener(&BLADE_18);
@@ -224,6 +226,20 @@ pub fn follow_the_power_key() {
             report,
         ) {
             std::thread::sleep(pause);
+        }
+    });
+}
+
+/// Steps the preset at each Ctrl + Alt + Enter, from any keyboard, as the
+/// power-mode key does, so an external keyboard can step it with the lid
+/// closed (ticket 312). A refused shortcut (such as one another app has)
+/// is logged, and the app runs on without it.
+fn follow_the_power_shortcut() {
+    spawn_part("power-mode shortcut", || {
+        if let Err(error) = platform::follow_power_shortcut(step_the_preset) {
+            report(&format!(
+                "Ctrl + Alt + Enter can't step the power mode: {error}"
+            ));
         }
     });
 }
@@ -260,9 +276,21 @@ fn follow_the_brightness_keys(fn_up: bool) -> bool {
     .is_ok()
 }
 
-/// Steps the preset on the event-loop thread. False once the app is
+/// The pause between steps, shared by the power-mode key and the shortcut.
+static STEP_PAUSE: Mutex<StepPause> = Mutex::new(StepPause::new());
+
+/// Steps the preset on the event-loop thread, unless a step went in the
+/// last [`blade_core::POWER_KEY_PAUSE`]: Fn + numpad Enter with Ctrl and
+/// Alt held reaches both the key reader and the shortcut, and must step
+/// once. A poisoned pause (a bug) steps nothing. False once the app is
 /// quitting.
 fn step_the_preset() -> bool {
+    if !STEP_PAUSE
+        .lock()
+        .is_ok_and(|mut pause| pause.allows(Instant::now()))
+    {
+        return true;
+    }
     slint::invoke_from_event_loop(|| {
         let Some(shell) = SHELL.with(|cell| cell.borrow().clone()) else {
             return;

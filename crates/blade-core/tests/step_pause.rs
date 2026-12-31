@@ -15,7 +15,7 @@ fn a_second_step_inside_the_pause_is_dropped() {
     let now = Instant::now();
 
     assert!(pause.allows(now));
-    assert!(!pause.allows(now + POWER_KEY_PAUSE - Duration::from_millis(1)));
+    assert!(!pause.allows(now + POWER_KEY_PAUSE.saturating_sub(Duration::from_millis(1))));
 }
 
 #[test]
