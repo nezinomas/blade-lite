@@ -165,6 +165,7 @@ fn a_failed_first_read_is_an_error_not_a_match() {
         preset_differs(&silent(), &BLADE_18, &mut replies),
         Err(DeviceError::Busy)
     ));
+    assert_eq!(replies.1.len(), 1);
 }
 
 #[test]

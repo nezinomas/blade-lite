@@ -8,7 +8,8 @@ use ui::{FAN_GUARD_COOL_HOLD, FAN_GUARD_CPU_UNREAD_HOLD, FAN_GUARD_WAKE_HOLD, Fa
 const SECOND: Duration = Duration::from_secs(1);
 /// A hot spell long enough for any test.
 const HOT_TIME: Duration = Duration::from_secs(30);
-/// The highest heat believed, as `HEAT_MAX` in `popup.rs`.
+/// The highest heat believed, as `HEAT_MAX` in `popup.rs`. The tests sit on
+/// the limit only while the two match.
 const HEAT_MAX: u32 = 125;
 /// The longest time between two readings that is no gap, as `HEAT_GAP` in
 /// `popup.rs`.
@@ -444,7 +445,7 @@ fn it_is_not_held_by_a_gpu_fault_while_off() {
 }
 
 /// A guard on from a hot CPU, whose first cool reading is at the returned
-/// time, with the next reading `gap` later.
+/// time, with the next readings `gap` and `gap` + 1 s later.
 fn cool_after_a_gap(gap: Duration) -> (FanGuard, Instant) {
     let mut guard = FanGuard::default();
     let (now, _) = feed(&mut guard, Instant::now(), HOT_TIME, Some(96), None);
