@@ -13,9 +13,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
 /// The shortcut's id, unique in this thread.
 const POWER_SHORTCUT: i32 = 1;
 
-/// Takes Ctrl + Alt + Shift + Enter (either Enter) for the calling thread and calls
-/// `on_press` at each press, until it returns false. A held key gives one
-/// press (`MOD_NOREPEAT`). Blocks: run it on a thread of its own.
+/// Takes Ctrl + Alt + Shift + Enter (either Enter) for the calling thread
+/// and calls `on_press` at each press, until it returns false. A held key
+/// gives one press (`MOD_NOREPEAT`). Blocks: run it on a thread of its
+/// own.
 ///
 /// # Errors
 ///
